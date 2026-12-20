@@ -1,0 +1,51 @@
+# AGENT.md
+
+## Project
+
+**goble** is a lightweight, cross-platform desktop database management tool written in Go. It combines the clean UX of TablePlus with Prisma Studio-style foreign key navigation and one-paste connection strings, shipped as a single binary with no external runtime. Full details: `docs/PROJECT_OVERVIEW.md`.
+
+## Why it exists
+
+- **DBeaver** is powerful but runs on Java, which conflicts with other projects' JVM versions, and its UI is cluttered.
+- **TablePlus** is clean but has no FK navigation and no connection string support.
+
+Goble targets three problems: no runtime dependency, fast relational browsing (FK preview and back-references), and fast connection setup (paste a URL).
+
+## Learning goal
+
+This is a personal project to learn Go in depth. Favor idiomatic Go and clear design over shortcuts. When introducing a Go concept for the first time (goroutines, channels, interfaces, error handling, context, package layout), briefly explain it.
+
+## Scope
+
+**MVP:**
+1. Connect to PostgreSQL, MySQL, SQLite via connection string or form; passwords in the OS keychain; SSH tunnel support.
+2. Schema/table sidebar; data grid with pagination, filtering, sorting.
+3. Two-way foreign key navigation.
+4. Inline cell editing with SQL preview before commit.
+5. SQL editor with schema-aware autocomplete, query history, CSV/JSON export.
+
+**Later:** SQL Server, MongoDB, Redis, ERD from schema, schema diff.
+
+## Architecture
+
+- **Frontend**: Svelte 5 + TypeScript in the OS webview. Renders UI only.
+- **Go core**: all DB access, connection string parsing, schema and FK lookups, queries.
+- **Adapters**: PostgreSQL, MySQL, SQLite, and OS keychain, all behind a common `Driver` interface.
+- Frontend talks to Go through Wails bindings.
+- FK lookups are batched per page (`WHERE id IN (…)`) to avoid N+1 queries.
+
+## Tech stack
+
+| Layer | Choice |
+| --- | --- |
+| Desktop shell | Wails v3 |
+| Frontend | Svelte 5 + TypeScript |
+| Data grid | TanStack Table + TanStack Virtual |
+| SQL editor | CodeMirror 6 |
+| PostgreSQL | `jackc/pgx` v5 |
+| MySQL / MariaDB | `go-sql-driver/mysql` |
+| SQLite | `modernc.org/sqlite` (pure Go, no CGO) |
+| Secrets | `zalando/go-keyring` |
+| SSH tunnel | `golang.org/x/crypto/ssh` |
+| Testing | `testcontainers-go` |
+| Build & release | Wails CLI + GitHub Actions |
