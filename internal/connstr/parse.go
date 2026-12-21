@@ -52,7 +52,7 @@ func Parse(raw string) (ConnConfig, error) {
 		return ConnConfig{}, fmt.Errorf("%w: %v", ErrInvalidURL, err)
 	}
 
-	driver, err := driverFromScheme(u.Scheme)
+	driver, err := ParseDriver(u.Scheme)
 	if err != nil {
 		return ConnConfig{}, err
 	}
@@ -115,7 +115,7 @@ func parseParams(q url.Values) map[string]string {
 	return params
 }
 
-func driverFromScheme(scheme string) (Driver, error) {
+func ParseDriver(scheme string) (Driver, error) {
 	switch scheme {
 	case "postgres", "postgresql":
 		return DriverPostgres, nil
