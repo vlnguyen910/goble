@@ -15,6 +15,10 @@ Goble targets three problems: no runtime dependency, fast relational browsing (F
 
 This is a personal project to learn Go in depth. Favor idiomatic Go and clear design over shortcuts. When introducing a Go concept for the first time (goroutines, channels, interfaces, error handling, context, package layout), briefly explain it.
 
+## Rules
+
+- **Comments:** default to none. Add one (in English) only when the code would otherwise mislead, such as a library quirk. Never narrate or restate code, write tutorial-style explanations, section dividers, TODOs or doc comments on self-explanatory identifiers. Explanations go in chat, not in code.
+
 ## Scope
 
 **MVP:**

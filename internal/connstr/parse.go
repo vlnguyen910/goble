@@ -46,7 +46,6 @@ func Parse(raw string) (ConnConfig, error) {
 
 	u, err := url.Parse(raw)
 	if err != nil {
-		// *url.Error chứa nguyên URL (kể cả password), nên chỉ giữ lại phần Err.
 		if urlErr, ok := errors.AsType[*url.Error](err); ok {
 			err = urlErr.Err
 		}
@@ -84,8 +83,6 @@ func Parse(raw string) (ConnConfig, error) {
 	return cfg, nil
 }
 
-// sqliteDatabase lấy đường dẫn file từ URL. Host phải rỗng, vì file nằm
-// trên máy local và đường dẫn được viết sau "sqlite://" (xem sqlite:///abs/path).
 func sqliteDatabase(u *url.URL) (string, error) {
 	if u.Host != "" {
 		return "", ErrSQLiteHost
@@ -93,15 +90,12 @@ func sqliteDatabase(u *url.URL) (string, error) {
 	if u.Path == "" || u.Path == "/" {
 		return "", ErrSQLiteMissingPath
 	}
-	// Dấu "/" đầu của "/:memory:" chỉ là cú pháp URL; SQLite cần tên ":memory:".
 	if u.Path == sqliteMemoryPath {
 		return ":memory:", nil
 	}
 	return u.Path, nil
 }
 
-// parsePort trả về 0 khi port rỗng (dùng cổng mặc định của driver).
-// Port 0 viết tường minh bị từ chối vì 0 đã mang nghĩa "mặc định".
 func parsePort(s string) (int, error) {
 	if s == "" {
 		return 0, nil
