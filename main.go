@@ -10,7 +10,7 @@ import (
 const connectionString = "postgres://owen@localhost/shop?sslmode=require&connect_timeout=10"
 
 func main() {
-	connConfig, err := connstr.PraseConn(connectionString)
+	connConfig, err := connstr.Parse(connectionString)
 	if err != nil {
 		fmt.Println(err.Error())
 	}
