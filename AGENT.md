@@ -22,13 +22,13 @@ This is a personal project to learn Go in depth. Favor idiomatic Go and clear de
 ## Scope
 
 **MVP:**
-1. Connect to PostgreSQL, MySQL, SQLite via connection string or form; passwords in the OS keychain; SSH tunnel support.
+1. Connect to PostgreSQL, MySQL, SQLite via connection string or form; passwords in the OS keychain.
 2. Schema/table sidebar; data grid with pagination, filtering, sorting.
 3. Two-way foreign key navigation.
 4. Inline cell editing with SQL preview before commit.
 5. SQL editor with schema-aware autocomplete, query history, CSV/JSON export.
 
-**Later:** SQL Server, MongoDB, Redis, ERD from schema, schema diff.
+**Later:** SSH tunnel, SQL Server, MongoDB, Redis, ERD from schema, schema diff.
 
 ## Architecture
 

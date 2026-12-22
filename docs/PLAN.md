@@ -14,7 +14,7 @@ MVP 1.0 dự kiến hoàn thành trong khoảng 3 đến 5 tháng, qua 7 phase (
 | Phase | Tên | Kết quả bàn giao |
 | --- | --- | --- |
 | 0 | Nền tảng | Khung Wails + Svelte build được trên 3 OS, CI chạy |
-| 1 | Quản lý kết nối | Dán URL hoặc điền form, keychain, SSH tunnel |
+| 1 | Quản lý kết nối | Dán URL hoặc điền form, keychain |
 | 2 | Schema và data grid | Sidebar schema, grid phân trang, lọc, sắp xếp |
 | 3 | Điều hướng FK hai chiều | Xem trước khi hover, panel có breadcrumb, tham chiếu ngược |
 | 4 | Chỉnh sửa dữ liệu | Sửa ô trực tiếp, xem trước SQL, commit hoặc hủy |
@@ -65,11 +65,11 @@ Mục tiêu: kết nối được trong vài giây bằng cách dán URL.
 - Parser cho `postgres://`, `mysql://`, `sqlite:///`
 - Form có thể chỉnh sửa, tự điền từ URL đã parse
 - Adapter cho pgx, go-sql-driver/mysql, modernc sqlite
-- Nút test kết nối, SSL/TLS, SSH tunnel
+- Nút test kết nối, SSL/TLS
 - Config không chứa mật khẩu; mật khẩu lưu trong OS keychain
 - Danh sách kết nối, có màu và nhãn môi trường
 
-Xong khi: không có mật khẩu nào nằm trên đĩa; SSH tunnel chạy được với DB thật.
+Xong khi: không có mật khẩu nào nằm trên đĩa.
 
 ### Phase 2: Schema và data grid
 Mục tiêu: duyệt dữ liệu nhanh, kể cả bảng hàng triệu dòng.

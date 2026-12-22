@@ -29,6 +29,8 @@ type SavedConn struct {
 	Params   map[string]string `json:"params,omitempty"`
 	Color    string            `json:"color,omitempty"`
 	Env      string            `json:"env,omitempty"`
+
+	HasPassword bool `json:"has_password,omitempty"`
 }
 
 type Store struct {
@@ -76,16 +78,20 @@ func (s *Store) Save(c SavedConn, password string) (SavedConn, error) {
 		return SavedConn{}, err
 	}
 
-	if password != "" {
+	i := indexOf(conns, c.ID)
+	hadPassword := i >= 0 && conns[i].HasPassword
+	c.HasPassword = password != ""
+	switch {
+	case c.HasPassword:
 		err = s.secrets.Set(c.ID, password)
-	} else {
+	case hadPassword:
 		err = s.secrets.Delete(c.ID)
 	}
 	if err != nil {
 		return SavedConn{}, fmt.Errorf("storage: save secret: %w", err)
 	}
 
-	if i := indexOf(conns, c.ID); i >= 0 {
+	if i >= 0 {
 		conns[i] = c
 	} else {
 		conns = append(conns, c)
@@ -115,9 +121,12 @@ func (s *Store) Config(id string) (connstr.ConnConfig, error) {
 		return connstr.ConnConfig{}, fmt.Errorf("storage: connection %s: %w", id, err)
 	}
 
-	password, err := s.secrets.Get(id)
-	if err != nil && !errors.Is(err, keychain.ErrNotFound) {
-		return connstr.ConnConfig{}, fmt.Errorf("storage: read secret: %w", err)
+	var password string
+	if c.HasPassword {
+		password, err = s.secrets.Get(id)
+		if err != nil && !errors.Is(err, keychain.ErrNotFound) {
+			return connstr.ConnConfig{}, fmt.Errorf("storage: read secret: %w", err)
+		}
 	}
 
 	return connstr.ConnConfig{
@@ -143,12 +152,15 @@ func (s *Store) Delete(id string) error {
 	if i < 0 {
 		return fmt.Errorf("%w: %s", ErrNotFound, id)
 	}
+	hadPassword := conns[i].HasPassword
 
 	if err := s.write(slices.Delete(conns, i, i+1)); err != nil {
 		return err
 	}
-	if err := s.secrets.Delete(id); err != nil {
-		return fmt.Errorf("storage: delete secret: %w", err)
+	if hadPassword {
+		if err := s.secrets.Delete(id); err != nil {
+			return fmt.Errorf("storage: delete secret: %w", err)
+		}
 	}
 	return nil
 }

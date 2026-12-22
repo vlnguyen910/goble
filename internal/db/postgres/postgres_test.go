@@ -1,7 +1,11 @@
+//go:build integration
+
 package postgres_test
 
 import (
 	"context"
+	"fmt"
+	"os"
 	"strconv"
 	"testing"
 
@@ -15,8 +19,13 @@ import (
 	"github.com/vlnguyen910/goble/internal/db/postgres"
 )
 
-func startPostgres(t *testing.T) connstr.ConnConfig {
-	t.Helper()
+var testCfg connstr.ConnConfig
+
+func TestMain(m *testing.M) {
+	os.Exit(runTests(m))
+}
+
+func runTests(m *testing.M) int {
 	ctx := context.Background()
 	ctr, err := tcpostgres.Run(ctx, "postgres:17-alpine",
 		tcpostgres.WithDatabase("goble"),
@@ -24,20 +33,26 @@ func startPostgres(t *testing.T) connstr.ConnConfig {
 		tcpostgres.WithPassword("secret"),
 		testcontainers.WithWaitStrategy(wait.ForListeningPort("5432/tcp")),
 	)
-	testcontainers.CleanupContainer(t, ctr)
-	if err != nil {
-		t.Skipf("cannot start postgres container: %v", err)
+	if ctr != nil {
+		defer testcontainers.TerminateContainer(ctr)
 	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "start postgres container (is Docker running?): %v\n", err)
+		return 1
+	}
+
 	host, err := ctr.Host(ctx)
 	if err != nil {
-		t.Fatal(err)
+		fmt.Fprintln(os.Stderr, err)
+		return 1
 	}
 	port, err := ctr.MappedPort(ctx, "5432/tcp")
 	if err != nil {
-		t.Fatal(err)
+		fmt.Fprintln(os.Stderr, err)
+		return 1
 	}
 	p, _ := strconv.Atoi(port.Port())
-	return connstr.ConnConfig{
+	testCfg = connstr.ConnConfig{
 		Driver:   connstr.DriverPostgres,
 		User:     "goble",
 		Password: "secret",
@@ -46,11 +61,11 @@ func startPostgres(t *testing.T) connstr.ConnConfig {
 		Database: "goble",
 		Params:   map[string]string{"sslmode": "disable"},
 	}
+	return m.Run()
 }
 
 func TestContract(t *testing.T) {
-	cfg := startPostgres(t)
-	conn, err := postgres.Open(context.Background(), cfg)
+	conn, err := postgres.Open(context.Background(), testCfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,8 +75,7 @@ func TestContract(t *testing.T) {
 }
 
 func TestRegistered(t *testing.T) {
-	cfg := startPostgres(t)
-	conn, err := db.Open(context.Background(), cfg)
+	conn, err := db.Open(context.Background(), testCfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +83,7 @@ func TestRegistered(t *testing.T) {
 }
 
 func TestOpenWrongPassword(t *testing.T) {
-	cfg := startPostgres(t)
+	cfg := testCfg
 	cfg.Password = "wrong"
 	if _, err := postgres.Open(context.Background(), cfg); err == nil {
 		t.Error("expected authentication error")

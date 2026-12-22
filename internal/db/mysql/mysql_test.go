@@ -1,7 +1,11 @@
+//go:build integration
+
 package mysql_test
 
 import (
 	"context"
+	"fmt"
+	"os"
 	"strconv"
 	"testing"
 
@@ -14,28 +18,39 @@ import (
 	"github.com/vlnguyen910/goble/internal/db/mysql"
 )
 
-func startMySQL(t *testing.T) connstr.ConnConfig {
-	t.Helper()
+var testCfg connstr.ConnConfig
+
+func TestMain(m *testing.M) {
+	os.Exit(runTests(m))
+}
+
+func runTests(m *testing.M) int {
 	ctx := context.Background()
 	ctr, err := tcmysql.Run(ctx, "mysql:8.4",
 		tcmysql.WithDatabase("goble"),
 		tcmysql.WithUsername("goble"),
 		tcmysql.WithPassword("secret"),
 	)
-	testcontainers.CleanupContainer(t, ctr)
-	if err != nil {
-		t.Skipf("cannot start mysql container: %v", err)
+	if ctr != nil {
+		defer testcontainers.TerminateContainer(ctr)
 	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "start mysql container (is Docker running?): %v\n", err)
+		return 1
+	}
+
 	host, err := ctr.Host(ctx)
 	if err != nil {
-		t.Fatal(err)
+		fmt.Fprintln(os.Stderr, err)
+		return 1
 	}
 	port, err := ctr.MappedPort(ctx, "3306/tcp")
 	if err != nil {
-		t.Fatal(err)
+		fmt.Fprintln(os.Stderr, err)
+		return 1
 	}
 	p, _ := strconv.Atoi(port.Port())
-	return connstr.ConnConfig{
+	testCfg = connstr.ConnConfig{
 		Driver:   connstr.DriverMySQL,
 		User:     "goble",
 		Password: "secret",
@@ -43,11 +58,11 @@ func startMySQL(t *testing.T) connstr.ConnConfig {
 		Port:     p,
 		Database: "goble",
 	}
+	return m.Run()
 }
 
 func TestContract(t *testing.T) {
-	cfg := startMySQL(t)
-	conn, err := mysql.Open(context.Background(), cfg)
+	conn, err := mysql.Open(context.Background(), testCfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,8 +72,7 @@ func TestContract(t *testing.T) {
 }
 
 func TestRegistered(t *testing.T) {
-	cfg := startMySQL(t)
-	conn, err := db.Open(context.Background(), cfg)
+	conn, err := db.Open(context.Background(), testCfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +80,7 @@ func TestRegistered(t *testing.T) {
 }
 
 func TestOpenWrongPassword(t *testing.T) {
-	cfg := startMySQL(t)
+	cfg := testCfg
 	cfg.Password = "wrong"
 	if _, err := mysql.Open(context.Background(), cfg); err == nil {
 		t.Error("expected authentication error")

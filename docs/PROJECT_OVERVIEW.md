@@ -25,13 +25,13 @@ In short:
 
 ### MVP scope
 
-1. Connect to PostgreSQL, MySQL and SQLite via connection string or form; passwords stored in the OS keychain; SSH tunnel support.
+1. Connect to PostgreSQL, MySQL and SQLite via connection string or form; passwords stored in the OS keychain.
 2. Schema/table sidebar; data grid with pagination, filtering and sorting.
 3. Two-way foreign key navigation.
 4. Inline cell editing with a SQL preview of pending changes before commit.
 5. SQL editor with schema-aware autocomplete, query history, CSV/JSON export.
 
-**Later:** SQL Server, MongoDB, Redis, ERD generated from schema, schema diff.
+**Later:** SSH tunnel, SQL Server, MongoDB, Redis, ERD generated from schema, schema diff.
 
 ## Architecture
 
