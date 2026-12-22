@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=My Product
+Comment=A goble application
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/goble %u
+Terminal=false
+Type=Application
+Icon=goble
+Categories=Utility;
+StartupWMClass=goble
+
+ 

@@ -1,46 +1,37 @@
 package main
 
 import (
-	"context"
-	"errors"
-	"fmt"
-	"os"
-	"os/signal"
-	"path/filepath"
+	"embed"
+	"log"
 
-	"github.com/vlnguyen910/goble/internal/cli"
-	_ "github.com/vlnguyen910/goble/internal/db/mysql"
-	_ "github.com/vlnguyen910/goble/internal/db/postgres"
-	_ "github.com/vlnguyen910/goble/internal/db/sqlite"
-	"github.com/vlnguyen910/goble/internal/keychain"
-	"github.com/vlnguyen910/goble/internal/storage"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-const appName = "goble"
+//go:embed all:frontend/dist
+var assets embed.FS
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	err := run(ctx, os.Args[1:])
-	stop()
+	app := application.New(application.Options{
+		Name: "goble",
+		Services: []application.Service{
+			application.NewService(&GreetService{}),
+		},
+		Assets: application.AssetOptions{
+			Handler: application.AssetFileServerFS(assets),
+		},
+		Mac: application.MacOptions{
+			ApplicationShouldTerminateAfterLastWindowClosed: true,
+		},
+	})
 
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "%s: %v\n", appName, err)
-		if errors.Is(err, cli.ErrUsage) {
-			os.Exit(2)
-		}
-		os.Exit(1)
-	}
-}
+	app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:  "goble",
+		Width:  1200,
+		Height: 760,
+		URL:    "/",
+	})
 
-func run(ctx context.Context, args []string) error {
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		return fmt.Errorf("find config dir: %w", err)
+	if err := app.Run(); err != nil {
+		log.Fatal(err)
 	}
-	app := &cli.App{
-		Store: storage.New(filepath.Join(dir, appName, "connections.json"), keychain.NewSystem()),
-		In:    os.Stdin,
-		Out:   os.Stdout,
-	}
-	return app.Run(ctx, args)
 }

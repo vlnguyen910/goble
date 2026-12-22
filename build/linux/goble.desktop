@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=goble
+Exec=goble
+Icon=goble
+Categories=Development;
+Terminal=false
+Keywords=wails
+Version=1.0
+StartupNotify=false
