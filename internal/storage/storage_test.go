@@ -287,3 +287,28 @@ func TestConcurrentSaves(t *testing.T) {
 		t.Errorf("got %d connections, want %d (lost updates)", len(got), n)
 	}
 }
+
+func TestAskPasswordIsNotStored(t *testing.T) {
+	secrets := keychain.NewMemory()
+	s := storage.New(filepath.Join(t.TempDir(), "connections.json"), secrets)
+
+	c, err := s.Save(storage.SavedConn{Name: "pg", Driver: "postgres", Host: "localhost"}, "hunter2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.AskPassword = true
+	c, err = s.Save(c, "hunter2")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if c.HasPassword {
+		t.Error("HasPassword is set on a connection that asks for its password")
+	}
+	if _, err := secrets.Get(c.ID); !errors.Is(err, keychain.ErrNotFound) {
+		t.Errorf("secret still in keychain: err = %v", err)
+	}
+	if _, err := s.Config(c.ID); !errors.Is(err, storage.ErrPasswordRequired) {
+		t.Errorf("Config err = %v, want ErrPasswordRequired", err)
+	}
+}

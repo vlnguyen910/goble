@@ -1,0 +1,72 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+
+@custom-variant dark (&:is(.dark, .dark *));
+/* bits-ui exposes data-state="..." while the shadcn styles use data-open, data-closed and data-checked. */
+@custom-variant data-open (&[data-state="open"]);
+@custom-variant data-closed (&[data-state="closed"]);
+@custom-variant data-checked (&[data-state="checked"]);
+
+:root {
+  color-scheme: dark;
+
+  --crust: #11111b;
+  --mantle: #181825;
+  --base: #1e1e2e;
+  --surface0: #313244;
+  --surface1: #45475a;
+  --overlay2: #9399b2;
+  --subtext0: #a6adc8;
+  --subtext1: #bac2de;
+  --text: #cdd6f4;
+  --mauve: #cba6f7;
+  --lavender: #b4befe;
+  --red: #f38ba8;
+  --green: #a6e3a1;
+
+  --radius: 0.5rem;
+}
+
+@theme inline {
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --color-background: var(--base);
+  --color-foreground: var(--text);
+  --color-card: var(--mantle);
+  --color-card-foreground: var(--text);
+  --color-popover: var(--mantle);
+  --color-popover-foreground: var(--text);
+  --color-primary: var(--mauve);
+  --color-primary-foreground: var(--crust);
+  --color-secondary: var(--surface0);
+  --color-secondary-foreground: var(--text);
+  --color-muted: var(--surface0);
+  --color-muted-foreground: var(--subtext0);
+  --color-accent: var(--surface0);
+  --color-accent-foreground: var(--text);
+  --color-destructive: var(--red);
+  --color-success: var(--green);
+  --color-border: var(--surface0);
+  --color-input: var(--surface1);
+  --color-ring: var(--lavender);
+  --color-sidebar: var(--mantle);
+  --color-crust: var(--crust);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans text-[13px];
+  }
+}

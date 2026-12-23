@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 
 	"github.com/vlnguyen910/goble/internal/connstr"
@@ -19,6 +20,10 @@ type ConnForm struct {
 	Password string            `json:"password"`
 	Database string            `json:"database"`
 	Params   map[string]string `json:"params"`
+	Color    string            `json:"color"`
+	Env      string            `json:"env"`
+
+	AskPassword bool `json:"ask_password"`
 }
 
 type ConnectionService struct {
@@ -51,7 +56,7 @@ func (s *ConnectionService) ParseURL(url string) (ConnForm, error) {
 }
 
 func (s *ConnectionService) Test(ctx context.Context, f ConnForm) error {
-	cfg, err := f.config()
+	cfg, err := s.resolve(f)
 	if err != nil {
 		return err
 	}
@@ -65,26 +70,45 @@ func (s *ConnectionService) Test(ctx context.Context, f ConnForm) error {
 	return conn.Ping(ctx)
 }
 
+func (s *ConnectionService) Connect(ctx context.Context, f ConnForm) (string, error) {
+	cfg, err := s.resolve(f)
+	if err != nil {
+		return "", err
+	}
+
+	id := f.ID
+	if id == "" {
+		id = "unsaved-" + rand.Text()
+	}
+	if err := s.sessions.ConnectWith(ctx, id, cfg); err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+func (s *ConnectionService) Disconnect(id string) error {
+	return s.sessions.Disconnect(id)
+}
+
 func (s *ConnectionService) Save(f ConnForm) (storage.SavedConn, error) {
 	if f.Name == "" {
 		return storage.SavedConn{}, errors.New("name is required")
 	}
 
-	cfg, err := f.config()
+	resolve := s.resolve
+	if f.AskPassword {
+		resolve = ConnForm.config
+	}
+	cfg, err := resolve(f)
 	if err != nil {
 		return storage.SavedConn{}, err
 	}
 
-	if f.ID != "" && f.Password == "" {
-		old, err := s.store.Config(f.ID)
-		if err != nil {
-			return storage.SavedConn{}, err
-		}
-		cfg.Password = old.Password
-	}
-
 	conn, pw := storage.FromConfig(f.Name, cfg)
 	conn.ID = f.ID
+	conn.Color = f.Color
+	conn.Env = f.Env
+	conn.AskPassword = f.AskPassword
 	savedConn, err := s.store.Save(conn, pw)
 	if err != nil {
 		return storage.SavedConn{}, err
@@ -100,6 +124,19 @@ func (s *ConnectionService) Delete(id string) error {
 		return err
 	}
 	return s.store.Delete(id)
+}
+
+func (s *ConnectionService) resolve(f ConnForm) (connstr.ConnConfig, error) {
+	cfg, err := f.config()
+	if err != nil || f.ID == "" || f.Password != "" {
+		return cfg, err
+	}
+	saved, err := s.store.Config(f.ID)
+	if err != nil {
+		return connstr.ConnConfig{}, err
+	}
+	cfg.Password = saved.Password
+	return cfg, nil
 }
 
 func (f ConnForm) config() (connstr.ConnConfig, error) {

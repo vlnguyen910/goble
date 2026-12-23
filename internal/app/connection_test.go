@@ -8,8 +8,21 @@ import (
 	"testing"
 
 	"github.com/vlnguyen910/goble/internal/app"
+	"github.com/vlnguyen910/goble/internal/connstr"
+	"github.com/vlnguyen910/goble/internal/db"
+	"github.com/vlnguyen910/goble/internal/keychain"
 	"github.com/vlnguyen910/goble/internal/storage"
 )
+
+var openPostgres db.OpenFunc = func(context.Context, connstr.ConnConfig) (db.Conn, error) {
+	return nil, errors.New("no postgres in unit tests")
+}
+
+func init() {
+	db.Register(connstr.DriverPostgres, func(ctx context.Context, cfg connstr.ConnConfig) (db.Conn, error) {
+		return openPostgres(ctx, cfg)
+	})
+}
 
 func TestParseURL(t *testing.T) {
 	e := newEnv(t)
@@ -197,5 +210,130 @@ func TestDeleteUnknownID(t *testing.T) {
 	err := e.conns.Delete("missing")
 	if !errors.Is(err, storage.ErrNotFound) {
 		t.Errorf("err = %v, want storage.ErrNotFound", err)
+	}
+}
+
+func TestSaveKeepsColorAndEnv(t *testing.T) {
+	e := newEnv(t)
+
+	f := e.sqliteForm("local")
+	f.Color, f.Env = "#A6E3A1", "staging"
+	if _, err := e.conns.Save(f); err != nil {
+		t.Fatal(err)
+	}
+
+	list, err := e.conns.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list[0].Color != "#A6E3A1" || list[0].Env != "staging" {
+		t.Errorf("saved = %+v", list[0])
+	}
+}
+
+func TestSaveAskPassword(t *testing.T) {
+	e := newEnv(t)
+
+	f, err := e.conns.ParseURL("postgres://app:hunter2@db.example.com/shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Name = "pg"
+	saved, err := e.conns.Save(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	f.ID, f.Password, f.AskPassword = saved.ID, "", true
+	if _, err := e.conns.Save(f); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.secrets.Get(saved.ID); !errors.Is(err, keychain.ErrNotFound) {
+		t.Errorf("secret still in keychain: err = %v", err)
+	}
+	if _, err := e.sessions.Connect(context.Background(), saved.ID); !errors.Is(err, storage.ErrPasswordRequired) {
+		t.Errorf("Connect err = %v, want ErrPasswordRequired", err)
+	}
+}
+
+func TestBlankPasswordFallsBackToSaved(t *testing.T) {
+	var got string
+	orig := openPostgres
+	openPostgres = func(_ context.Context, cfg connstr.ConnConfig) (db.Conn, error) {
+		got = cfg.Password
+		return nil, errors.New("not a real server")
+	}
+	t.Cleanup(func() { openPostgres = orig })
+
+	e := newEnv(t)
+	f, err := e.conns.ParseURL("postgres://app:hunter2@db.example.com/shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Name = "pg"
+	saved, err := e.conns.Save(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.ID, f.Password = saved.ID, ""
+
+	e.conns.Test(context.Background(), f)
+	if got != "hunter2" {
+		t.Errorf("Test used password %q, want the saved one", got)
+	}
+	got = ""
+	e.conns.Connect(context.Background(), f)
+	if got != "hunter2" {
+		t.Errorf("Connect used password %q, want the saved one", got)
+	}
+}
+
+func TestConnectWithoutSaving(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+
+	id, err := e.conns.Connect(ctx, e.sqliteForm("scratch"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.dbs.Query(ctx, id, "SELECT 1", 0); err != nil {
+		t.Errorf("query on unsaved connection: %v", err)
+	}
+	list, err := e.conns.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 0 {
+		t.Errorf("Connect saved the connection: %+v", list)
+	}
+
+	if err := e.conns.Disconnect(id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.dbs.Query(ctx, id, "SELECT 1", 0); !errors.Is(err, storage.ErrNotFound) {
+		t.Errorf("query after Disconnect: err = %v, want storage.ErrNotFound", err)
+	}
+}
+
+func TestConnectReplacesOpenSession(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	saved := e.saveSQLite(t, "local")
+
+	old, err := e.sessions.Connect(ctx, saved.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := e.sqliteForm("local")
+	f.ID = saved.ID
+	id, err := e.conns.Connect(ctx, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id != saved.ID {
+		t.Errorf("id = %q, want the saved id %q", id, saved.ID)
+	}
+	if err := old.Ping(ctx); err == nil {
+		t.Error("replaced conn is still open")
 	}
 }

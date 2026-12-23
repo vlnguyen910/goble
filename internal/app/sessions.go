@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 
+	"github.com/vlnguyen910/goble/internal/connstr"
 	"github.com/vlnguyen910/goble/internal/db"
 	"github.com/vlnguyen910/goble/internal/storage"
 )
@@ -38,6 +39,23 @@ func (s *Sessions) Connect(ctx context.Context, id string) (db.Conn, error) {
 
 	s.conns[id] = conn
 	return conn, nil
+}
+
+func (s *Sessions) ConnectWith(ctx context.Context, id string, cfg connstr.ConnConfig) error {
+	conn, err := db.Open(ctx, cfg)
+	if err != nil {
+		return err
+	}
+
+	s.mu.Lock()
+	old := s.conns[id]
+	s.conns[id] = conn
+	s.mu.Unlock()
+
+	if old != nil {
+		return old.Close()
+	}
+	return nil
 }
 
 func (s *Sessions) Disconnect(id string) error {

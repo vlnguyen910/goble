@@ -16,7 +16,10 @@ import (
 	"github.com/vlnguyen910/goble/internal/keychain"
 )
 
-var ErrNotFound = errors.New("connection not found")
+var (
+	ErrNotFound         = errors.New("connection not found")
+	ErrPasswordRequired = errors.New("password required")
+)
 
 type SavedConn struct {
 	ID       string            `json:"id"`
@@ -31,6 +34,7 @@ type SavedConn struct {
 	Env      string            `json:"env,omitempty"`
 
 	HasPassword bool `json:"has_password,omitempty"`
+	AskPassword bool `json:"ask_password,omitempty"`
 }
 
 type Store struct {
@@ -80,7 +84,7 @@ func (s *Store) Save(c SavedConn, password string) (SavedConn, error) {
 
 	i := indexOf(conns, c.ID)
 	hadPassword := i >= 0 && conns[i].HasPassword
-	c.HasPassword = password != ""
+	c.HasPassword = password != "" && !c.AskPassword
 	switch {
 	case c.HasPassword:
 		err = s.secrets.Set(c.ID, password)
@@ -115,6 +119,9 @@ func (s *Store) Config(id string) (connstr.ConnConfig, error) {
 		return connstr.ConnConfig{}, fmt.Errorf("%w: %s", ErrNotFound, id)
 	}
 	c := conns[i]
+	if c.AskPassword {
+		return connstr.ConnConfig{}, fmt.Errorf("%w: %s", ErrPasswordRequired, c.Name)
+	}
 
 	driver, err := connstr.ParseDriver(c.Driver)
 	if err != nil {
