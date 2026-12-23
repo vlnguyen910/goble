@@ -3,18 +3,44 @@ package main
 import (
 	"embed"
 	"log"
+	"os"
+	"path/filepath"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+
+	"github.com/vlnguyen910/goble/internal/app"
+	_ "github.com/vlnguyen910/goble/internal/db/mysql"
+	_ "github.com/vlnguyen910/goble/internal/db/postgres"
+	_ "github.com/vlnguyen910/goble/internal/db/sqlite"
+	"github.com/vlnguyen910/goble/internal/keychain"
+	"github.com/vlnguyen910/goble/internal/storage"
 )
+
+const appName = "goble"
 
 //go:embed all:frontend/dist
 var assets embed.FS
 
 func main() {
-	app := application.New(application.Options{
-		Name: "goble",
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return err
+	}
+	store := storage.New(filepath.Join(dir, appName, "connections.json"), keychain.NewSystem())
+	sessions := app.NewSessions(store)
+	defer sessions.DisconnectAll()
+
+	wapp := application.New(application.Options{
+		Name: appName,
 		Services: []application.Service{
-			application.NewService(&GreetService{}),
+			application.NewService(app.NewConnectionService(store, sessions)),
+			application.NewService(app.NewDatabaseService(sessions)),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
@@ -24,14 +50,12 @@ func main() {
 		},
 	})
 
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:  "goble",
+	wapp.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:  appName,
 		Width:  1200,
 		Height: 760,
 		URL:    "/",
 	})
 
-	if err := app.Run(); err != nil {
-		log.Fatal(err)
-	}
+	return wapp.Run()
 }
