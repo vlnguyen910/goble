@@ -35,6 +35,8 @@ func Open(ctx context.Context, cfg connstr.ConnConfig) (db.Conn, error) {
 	return &conn{pool: pool}, nil
 }
 
+func (c *conn) Dialect() db.Dialect { return db.DialectPostgres }
+
 func (c *conn) Ping(ctx context.Context) error { return c.pool.Ping(ctx) }
 
 func (c *conn) Close() error {

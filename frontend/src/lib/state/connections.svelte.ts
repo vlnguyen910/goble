@@ -1,6 +1,6 @@
 import { ConnectionService, type ConnForm, type SavedConn } from "$lib/api";
 
-export type ActiveSession = { id: string; name: string; driver: string };
+export type ActiveSession = { id: string; name: string; driver: string; host: string; database: string };
 
 class Connections {
   list: SavedConn[] = $state([]);
@@ -37,7 +37,7 @@ class Connections {
 
   async connect(form: ConnForm) {
     const id = await ConnectionService.Connect(form);
-    this.active = { id, name: form.name, driver: form.driver };
+    this.active = { id, name: form.name, driver: form.driver, host: form.host, database: form.database };
   }
 
   async disconnect() {

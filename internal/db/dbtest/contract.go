@@ -30,9 +30,7 @@ var ddl = []string{
 	`INSERT INTO users (id, name) VALUES (1, 'ann'), (2, 'bob')`,
 }
 
-// Run executes the shared adapter contract. placeholder is the dialect's first
-// bind parameter, e.g. "$1" or "?".
-func Run(t *testing.T, conn db.Conn, schema, placeholder string) {
+func Run(t *testing.T, conn db.Conn, schema string) {
 	t.Helper()
 	ctx := context.Background()
 
@@ -193,7 +191,7 @@ func Run(t *testing.T, conn db.Conn, schema, placeholder string) {
 	})
 
 	t.Run("Query/Args", func(t *testing.T) {
-		rows, err := conn.Query(ctx, "SELECT name FROM users WHERE id = "+placeholder, 2)
+		rows, err := conn.Query(ctx, "SELECT name FROM users WHERE id = "+conn.Dialect().Placeholder(1), 2)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -240,4 +238,76 @@ func Run(t *testing.T, conn db.Conn, schema, placeholder string) {
 			t.Error("invalid SQL should return an error")
 		}
 	})
+
+	t.Run("Browse", func(t *testing.T) {
+		cols, err := conn.Columns(ctx, schema, "users")
+		if err != nil {
+			t.Fatal(err)
+		}
+		tests := []struct {
+			name  string
+			b     db.Browse
+			want  []string
+			wantN int64
+		}{
+			{"all", db.Browse{}, []string{"1:ann", "2:bob"}, 2},
+			{"page", db.Browse{Limit: 1, Offset: 1}, []string{"2:bob"}, 2},
+			{"sort", db.Browse{Sort: &db.Sort{Column: "name", Desc: true}}, []string{"2:bob", "1:ann"}, 2},
+			{"eq on integer", db.Browse{Filter: &db.Filter{Column: "id", Op: db.OpEq, Value: "2"}}, []string{"2:bob"}, 1},
+			{"gt on integer", db.Browse{Filter: &db.Filter{Column: "id", Op: db.OpGt, Value: "1"}}, []string{"2:bob"}, 1},
+			{"ne", db.Browse{Filter: &db.Filter{Column: "name", Op: db.OpNe, Value: "ann"}}, []string{"2:bob"}, 1},
+			{"contains ignores case", db.Browse{Filter: &db.Filter{Column: "name", Op: db.OpContains, Value: "AN"}}, []string{"1:ann"}, 1},
+			{"contains on integer", db.Browse{Filter: &db.Filter{Column: "id", Op: db.OpContains, Value: "2"}}, []string{"2:bob"}, 1},
+			{"contains escapes wildcards", db.Browse{Filter: &db.Filter{Column: "name", Op: db.OpContains, Value: "%"}}, nil, 0},
+			{"null", db.Browse{Filter: &db.Filter{Column: "status", Op: db.OpNull}}, nil, 0},
+			{"not null", db.Browse{Filter: &db.Filter{Column: "status", Op: db.OpNotNull}}, []string{"1:ann", "2:bob"}, 2},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				b := tt.b
+				b.Schema, b.Table = schema, "users"
+				if b.Limit == 0 {
+					b.Limit = 10
+				}
+				q, err := conn.Dialect().BuildBrowse(b, cols)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				var got []string
+				for _, v := range queryAll(t, conn, q.Rows, q.Args) {
+					got = append(got, fmt.Sprint(v[0])+":"+fmt.Sprint(v[1]))
+				}
+				if !slices.Equal(got, tt.want) {
+					t.Errorf("rows = %v, want %v", got, tt.want)
+				}
+
+				count := queryAll(t, conn, q.Count, q.Args)
+				if len(count) != 1 || fmt.Sprint(count[0][0]) != fmt.Sprint(tt.wantN) {
+					t.Errorf("count = %v, want %d", count, tt.wantN)
+				}
+			})
+		}
+	})
+}
+
+func queryAll(t *testing.T, conn db.Conn, sql string, args []any) [][]any {
+	t.Helper()
+	rows, err := conn.Query(context.Background(), sql, args...)
+	if err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+	defer rows.Close()
+	var out [][]any
+	for rows.Next() {
+		v, err := rows.Values()
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, v)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+	return out
 }

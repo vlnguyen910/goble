@@ -54,4 +54,5 @@ type Conn interface {
 	SchemaReader
 	Querier
 	io.Closer
+	Dialect() Dialect
 }

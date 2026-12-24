@@ -25,6 +25,11 @@
   --lavender: #b4befe;
   --red: #f38ba8;
   --green: #a6e3a1;
+  --blue: #89b4fa;
+  --yellow: #f9e2af;
+  --peach: #fab387;
+  --hover: #262637;
+  --link-surface: #25293c;
 
   --radius: 0.5rem;
 }
@@ -59,6 +64,13 @@
   --color-ring: var(--lavender);
   --color-sidebar: var(--mantle);
   --color-crust: var(--crust);
+  --color-subtext: var(--subtext1);
+  --color-faint: var(--overlay2);
+  --color-hover: var(--hover);
+  --color-fk: var(--blue);
+  --color-fk-surface: var(--link-surface);
+  --color-key: var(--yellow);
+  --color-warning: var(--peach);
 }
 
 @layer base {

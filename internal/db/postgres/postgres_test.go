@@ -71,7 +71,7 @@ func TestContract(t *testing.T) {
 	}
 	defer conn.Close()
 
-	dbtest.Run(t, conn, "public", "$1")
+	dbtest.Run(t, conn, "public")
 }
 
 func TestRegistered(t *testing.T) {

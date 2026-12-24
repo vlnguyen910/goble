@@ -36,6 +36,8 @@ func Open(ctx context.Context, cfg connstr.ConnConfig) (db.Conn, error) {
 	return &conn{db: sqlDB}, nil
 }
 
+func (c *conn) Dialect() db.Dialect { return db.DialectMySQL }
+
 func (c *conn) Ping(ctx context.Context) error { return c.db.PingContext(ctx) }
 
 func (c *conn) Close() error { return c.db.Close() }

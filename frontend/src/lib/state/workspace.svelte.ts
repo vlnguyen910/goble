@@ -1,0 +1,158 @@
+import { DatabaseService, errorMessage, Op, type Filter, type Page, type Sort, type Table } from "$lib/api";
+import type { ActiveSession } from "./connections.svelte";
+
+export const pageSize = 100;
+
+export type SchemaNode = { name: string; open: boolean; tables: Table[] | null; error: string };
+
+export class TableTab {
+  readonly connId: string;
+  readonly schema: string;
+  readonly table: string;
+  readonly key: string;
+
+  draft = $state({ column: "", op: Op.OpContains, value: "" });
+  filter: Filter | null = $state(null);
+  sort: Sort | null = $state(null);
+  page = $state(0);
+  data: Page | null = $state(null);
+  loading = $state(false);
+  error = $state("");
+
+  pages = $derived(Math.max(1, Math.ceil((this.data?.total ?? 0) / pageSize)));
+
+  #request: ReturnType<typeof DatabaseService.Browse> | null = null;
+
+  constructor(connId: string, schema: string, table: string) {
+    this.connId = connId;
+    this.schema = schema;
+    this.table = table;
+    this.key = `${schema}.${table}`;
+  }
+
+  async load() {
+    this.#request?.cancel();
+    const request = DatabaseService.Browse(this.connId, {
+      schema: this.schema,
+      table: this.table,
+      filter: this.filter,
+      sort: this.sort,
+      limit: pageSize,
+      offset: this.page * pageSize,
+    });
+    this.#request = request;
+    this.loading = true;
+    try {
+      const data = await request;
+      if (request !== this.#request) return;
+      this.data = data;
+      this.error = "";
+      if (!this.draft.column) this.draft.column = data.columns?.[0]?.name ?? "";
+    } catch (err) {
+      if (request === this.#request) this.error = errorMessage(err);
+    } finally {
+      if (request === this.#request) {
+        this.loading = false;
+        this.#request = null;
+      }
+    }
+  }
+
+  applyFilter() {
+    const { column, op, value } = this.draft;
+    const needsValue = op !== Op.OpNull && op !== Op.OpNotNull;
+    this.filter = column && (value || !needsValue) ? { column, op, value: needsValue ? value : "" } : null;
+    this.page = 0;
+    this.load();
+  }
+
+  clearFilter() {
+    this.draft.value = "";
+    this.filter = null;
+    this.page = 0;
+    this.load();
+  }
+
+  toggleSort(column: string) {
+    if (this.sort?.column !== column) this.sort = { column, desc: false };
+    else if (!this.sort.desc) this.sort = { column, desc: true };
+    else this.sort = null;
+    this.page = 0;
+    this.load();
+  }
+
+  goTo(page: number) {
+    if (page < 0 || page >= this.pages || page === this.page) return;
+    this.page = page;
+    this.load();
+  }
+}
+
+class Workspace {
+  session: ActiveSession | null = null;
+  schemas: SchemaNode[] = $state([]);
+  tabs: TableTab[] = $state([]);
+  activeKey = $state("");
+  search = $state("");
+  error = $state("");
+
+  active = $derived(this.tabs.find((t) => t.key === this.activeKey));
+
+  async open(session: ActiveSession) {
+    this.session = session;
+    this.schemas = [];
+    this.tabs = [];
+    this.activeKey = "";
+    this.search = "";
+    this.error = "";
+    try {
+      const names = (await DatabaseService.Schemas(session.id)) ?? [];
+      this.schemas = names.map((name) => ({ name, open: false, tables: null, error: "" }));
+    } catch (err) {
+      this.error = errorMessage(err);
+      return;
+    }
+    const preferred = ["public", "main", session.database];
+    const first = this.schemas.filter((s) => this.schemas.length === 1 || preferred.includes(s.name));
+    await Promise.all((first.length ? first : this.schemas.slice(0, 1)).map((s) => this.toggle(s)));
+  }
+
+  async toggle(schema: SchemaNode) {
+    schema.open = !schema.open;
+    if (schema.open) await this.loadTables(schema);
+  }
+
+  async loadTables(schema: SchemaNode) {
+    if (schema.tables || !this.session) return;
+    try {
+      schema.tables = (await DatabaseService.Tables(this.session.id, schema.name)) ?? [];
+      schema.error = "";
+    } catch (err) {
+      schema.error = errorMessage(err);
+    }
+  }
+
+  async loadAll() {
+    await Promise.all(this.schemas.map((s) => this.loadTables(s)));
+  }
+
+  openTable(schema: string, table: string) {
+    if (!this.session) return;
+    const key = `${schema}.${table}`;
+    if (!this.tabs.some((t) => t.key === key)) {
+      const tab = new TableTab(this.session.id, schema, table);
+      this.tabs.push(tab);
+      tab.load();
+    }
+    this.activeKey = key;
+  }
+
+  closeTab(key: string) {
+    const i = this.tabs.findIndex((t) => t.key === key);
+    if (i < 0) return;
+    this.tabs.splice(i, 1);
+    if (this.activeKey === key) this.activeKey = this.tabs[Math.min(i, this.tabs.length - 1)]?.key ?? "";
+  }
+}
+
+export const workspace = new Workspace();

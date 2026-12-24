@@ -2,16 +2,32 @@ package app
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
 
 	"github.com/vlnguyen910/goble/internal/db"
 )
 
-const defaultLimit = 100
+const (
+	defaultLimit = 100
+	maxPageSize  = 1000
+)
+
+var ErrTableNotFound = errors.New("table not found")
 
 type Result struct {
 	Columns   []db.Column `json:"columns"`
 	Rows      [][]any     `json:"rows"`
 	Truncated bool        `json:"truncated"`
+}
+
+type Page struct {
+	Columns     []db.Column     `json:"columns"`
+	ForeignKeys []db.ForeignKey `json:"foreign_keys"`
+	Rows        [][]any         `json:"rows"`
+	Total       int64           `json:"total"`
 }
 
 type DatabaseService struct {
@@ -56,7 +72,52 @@ func (s *DatabaseService) Query(ctx context.Context, id, sql string, limit int) 
 		return Result{}, err
 	}
 
-	rows, err := conn.Query(ctx, sql)
+	return run(ctx, conn, sql, nil, limit)
+}
+
+func (s *DatabaseService) Browse(ctx context.Context, id string, b db.Browse) (Page, error) {
+	if b.Limit <= 0 {
+		b.Limit = defaultLimit
+	}
+	b.Limit = min(b.Limit, maxPageSize)
+
+	conn, err := s.sessions.Connect(ctx, id)
+	if err != nil {
+		return Page{}, err
+	}
+	cols, err := conn.Columns(ctx, b.Schema, b.Table)
+	if err != nil {
+		return Page{}, err
+	}
+	if len(cols) == 0 {
+		return Page{}, fmt.Errorf("%w: %s.%s", ErrTableNotFound, b.Schema, b.Table)
+	}
+	fks, err := conn.ForeignKeys(ctx, b.Schema, b.Table)
+	if err != nil {
+		return Page{}, err
+	}
+	q, err := conn.Dialect().BuildBrowse(b, cols)
+	if err != nil {
+		return Page{}, err
+	}
+
+	res, err := run(ctx, conn, q.Rows, q.Args, b.Limit)
+	if err != nil {
+		return Page{}, err
+	}
+	page := Page{Columns: withMeta(res.Columns, cols), ForeignKeys: fks, Rows: res.Rows}
+	if page.ForeignKeys == nil {
+		page.ForeignKeys = []db.ForeignKey{}
+	}
+	page.Total, err = count(ctx, conn, q.Count, q.Args)
+	if err != nil {
+		return Page{}, err
+	}
+	return page, nil
+}
+
+func run(ctx context.Context, conn db.Conn, sql string, args []any, limit int) (Result, error) {
+	rows, err := conn.Query(ctx, sql, args...)
 	if err != nil {
 		return Result{}, err
 	}
@@ -82,4 +143,34 @@ func (s *DatabaseService) Query(ctx context.Context, id, sql string, limit int) 
 		return Result{}, err
 	}
 	return res, nil
+}
+
+func withMeta(result, table []db.Column) []db.Column {
+	out := make([]db.Column, len(result))
+	for i, c := range result {
+		out[i] = c
+		if j := slices.IndexFunc(table, func(t db.Column) bool { return t.Name == c.Name }); j >= 0 {
+			out[i] = table[j]
+		}
+	}
+	return out
+}
+
+func count(ctx context.Context, conn db.Conn, sql string, args []any) (int64, error) {
+	rows, err := conn.Query(ctx, sql, args...)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		return 0, rows.Err()
+	}
+	v, err := rows.Values()
+	if err != nil {
+		return 0, err
+	}
+	if n, ok := v[0].(int64); ok {
+		return n, nil
+	}
+	return strconv.ParseInt(fmt.Sprint(toCell(v[0])), 10, 64)
 }

@@ -22,7 +22,7 @@ func TestContract(t *testing.T) {
 	}
 	defer conn.Close()
 
-	dbtest.Run(t, conn, "main", "?")
+	dbtest.Run(t, conn, "main")
 }
 
 func TestRegistered(t *testing.T) {
