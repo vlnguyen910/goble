@@ -9,7 +9,7 @@
   import { Label } from "$lib/components/ui/label";
   import { connections } from "$lib/state/connections.svelte";
   import SelectField from "./SelectField.svelte";
-  import { colors, defaultPorts, displayName, drivers, envs, ssl } from "./form";
+  import { colors, defaultPorts, displayName, drivers, emptyForm, envs, ssl } from "./form";
 
   let { initial }: { initial: ConnForm } = $props();
 
@@ -31,15 +31,17 @@
     try {
       const parsed = await ConnectionService.ParseURL(url);
       if (count !== parseCount) return;
+      const keep = form.id ? emptyForm() : form;
       form = {
         ...parsed,
         params: parsed.params ?? {},
-        id: form.id,
-        name: form.name,
-        color: form.color,
-        env: form.env,
-        ask_password: form.ask_password,
+        id: keep.id,
+        name: keep.name,
+        color: keep.color,
+        env: keep.env,
+        ask_password: keep.ask_password,
       };
+      connections.detach();
       status.text = "";
     } catch (err) {
       if (count === parseCount) urlError = errorMessage(err);

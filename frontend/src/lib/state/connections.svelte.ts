@@ -5,9 +5,19 @@ export type ActiveSession = { id: string; name: string; driver: string };
 class Connections {
   list: SavedConn[] = $state([]);
   selectedId = $state("");
+  formKey = $state(0);
   active: ActiveSession | null = $state(null);
 
   selected = $derived(this.list.find((c) => c.id === this.selectedId));
+
+  select(id: string) {
+    this.selectedId = id;
+    this.formKey++;
+  }
+
+  detach() {
+    this.selectedId = "";
+  }
 
   async load() {
     this.list = (await ConnectionService.List()) ?? [];
@@ -16,12 +26,12 @@ class Connections {
   async save(form: ConnForm) {
     const saved = await ConnectionService.Save(form);
     await this.load();
-    this.selectedId = saved.id;
+    this.select(saved.id);
   }
 
   async remove(id: string) {
     await ConnectionService.Delete(id);
-    if (this.selectedId === id) this.selectedId = "";
+    if (this.selectedId === id) this.select("");
     await this.load();
   }
 

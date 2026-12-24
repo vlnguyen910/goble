@@ -24,7 +24,7 @@
       {#if loadError}
         <p role="alert" class="text-destructive mb-4">{loadError}</p>
       {/if}
-      {#key connections.selectedId}
+      {#key connections.formKey}
         <ConnectionForm initial={connections.selected ? formFrom(connections.selected) : emptyForm()} />
       {/key}
     </div>
