@@ -3,11 +3,15 @@ package keychain
 import (
 	"errors"
 	"fmt"
+	"os"
 
 	"github.com/zalando/go-keyring"
 )
 
-const service = "goble"
+const (
+	service       = "goble"
+	MachineIDPath = "/etc/machine-id"
+)
 
 var ErrNotFound = errors.New("secret not found")
 
@@ -46,6 +50,16 @@ func (m *Memory) Get(id string) (string, error) {
 func (m *Memory) Delete(id string) error {
 	delete(m.secrets, id)
 	return nil
+}
+
+func Detect(secretsPath, machineIDPath string) (SecretStore, error) {
+	if _, err := os.Stat(secretsPath); err == nil {
+		return NewFile(secretsPath, machineIDPath)
+	}
+	if _, err := keyring.Get(service, "probe"); errors.Is(err, keyring.ErrNotFound) {
+		return System{}, nil
+	}
+	return NewFile(secretsPath, machineIDPath)
 }
 
 type System struct{}

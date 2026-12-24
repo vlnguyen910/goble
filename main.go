@@ -32,7 +32,11 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	store := storage.New(filepath.Join(dir, appName, "connections.json"), keychain.NewSystem())
+	secrets, err := keychain.Detect(filepath.Join(dir, appName, "secrets.enc"), keychain.MachineIDPath)
+	if err != nil {
+		return err
+	}
+	store := storage.New(filepath.Join(dir, appName, "connections.json"), secrets)
 	sessions := app.NewSessions(store)
 	defer sessions.DisconnectAll()
 

@@ -37,8 +37,12 @@ func run(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("find config dir: %w", err)
 	}
+	secrets, err := keychain.Detect(filepath.Join(dir, appName, "secrets.enc"), keychain.MachineIDPath)
+	if err != nil {
+		return err
+	}
 	app := &cli.App{
-		Store: storage.New(filepath.Join(dir, appName, "connections.json"), keychain.NewSystem()),
+		Store: storage.New(filepath.Join(dir, appName, "connections.json"), secrets),
 		In:    os.Stdin,
 		Out:   os.Stdout,
 	}
