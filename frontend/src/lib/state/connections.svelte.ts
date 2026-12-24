@@ -6,12 +6,15 @@ class Connections {
   list: SavedConn[] = $state([]);
   selectedId = $state("");
   formKey = $state(0);
+  connectingId = $state("");
+  notice = $state("");
   active: ActiveSession | null = $state(null);
 
   selected = $derived(this.list.find((c) => c.id === this.selectedId));
 
-  select(id: string) {
+  select(id: string, notice = "") {
     this.selectedId = id;
+    this.notice = notice;
     this.formKey++;
   }
 

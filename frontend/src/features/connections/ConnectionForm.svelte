@@ -16,7 +16,7 @@
   let form = $state(untrack(() => initial));
   let url = $state("");
   let urlError = $state("");
-  let status = $state({ text: "", ok: true });
+  let status = $state(untrack(() => ({ text: connections.notice, ok: !connections.notice })));
   let busy = $state(false);
   let parseCount = 0;
 

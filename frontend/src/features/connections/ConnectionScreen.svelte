@@ -9,6 +9,7 @@
   let loadError = $state("");
 
   onMount(async () => {
+    connections.select("");
     try {
       await connections.load();
     } catch (err) {
