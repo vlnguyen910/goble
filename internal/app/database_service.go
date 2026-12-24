@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	defaultLimit = 100
+	defaultLimit = 50
 	maxPageSize  = 1000
 )
 
