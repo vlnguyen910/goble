@@ -11,16 +11,16 @@ MVP 1.0 dự kiến hoàn thành trong khoảng 3 đến 5 tháng, qua 7 phase (
 
 ## Tổng quan
 
-| Phase | Tên | Kết quả bàn giao |
-| --- | --- | --- |
-| 0 | Nền tảng | Khung Wails + Svelte build được trên 3 OS, CI chạy |
-| 1 | Quản lý kết nối | Dán URL hoặc điền form, keychain |
-| 2 | Schema và data grid | Sidebar schema, grid phân trang, lọc, sắp xếp |
-| 3 | Điều hướng FK hai chiều | Xem trước khi hover, panel có breadcrumb, tham chiếu ngược |
-| 4 | Chỉnh sửa dữ liệu | Sửa ô trực tiếp, xem trước SQL, commit hoặc hủy |
-| 5 | SQL editor và xuất dữ liệu | Autocomplete, lịch sử query, xuất CSV/JSON |
-| 6 | Ổn định và phát hành | Bản 1.0 đã ký số cho 3 OS |
-| 7 | Mở rộng | SQL Server, MongoDB, Redis, ERD, schema diff |
+| Phase | Tên | Kết quả bàn giao | Trạng thái |
+| --- | --- | --- | --- |
+| 0 | Nền tảng | Khung Wails + Svelte build được trên 3 OS, CI chạy | Gần xong, còn thiếu CI |
+| 1 | Quản lý kết nối | Dán URL hoặc điền form, keychain | Xong |
+| 2 | Schema và data grid | Sidebar schema, grid phân trang, lọc, sắp xếp | Xong phần chính |
+| 3 | Điều hướng FK | Panel có breadcrumb, đi nhiều cấp | Xong phần chính |
+| 4 | Chỉnh sửa dữ liệu | Sửa ô trực tiếp, xem trước SQL, commit hoặc hủy | Đang làm |
+| 5 | SQL editor và xuất dữ liệu | Autocomplete, lịch sử query, xuất CSV/JSON | Chưa |
+| 6 | Ổn định và phát hành | Bản 1.0 đã ký số cho 3 OS | Chưa |
+| 7 | Mở rộng | SSH tunnel, SQL Server, MongoDB, Redis, ERD, schema diff | Sau 1.0 |
 
 ## Ước lượng thời gian
 
@@ -67,28 +67,32 @@ Mục tiêu: kết nối được trong vài giây bằng cách dán URL.
 - Adapter cho pgx, go-sql-driver/mysql, modernc sqlite
 - Nút test kết nối, SSL/TLS
 - Config không chứa mật khẩu; mật khẩu lưu trong OS keychain
+- Máy không có keychain: mật khẩu lưu trong file mã hoá AES-256-GCM, khoá tạo từ `machine-id` của máy
+- Tuỳ chọn không lưu mật khẩu; bấm vào kết nối trong danh sách là kết nối ngay
 - Danh sách kết nối, có màu và nhãn môi trường
 
-Xong khi: không có mật khẩu nào nằm trên đĩa.
+Xong khi: không có mật khẩu nào nằm trên đĩa ở dạng rõ.
 
 ### Phase 2: Schema và data grid
 Mục tiêu: duyệt dữ liệu nhanh, kể cả bảng hàng triệu dòng.
 - Metadata: schema, bảng, cột, kiểu, PK, index, FK (cache theo kết nối)
-- Cây sidebar có ô tìm kiếm; grid dùng TanStack Table + Virtual, phân trang phía server
+- Cây sidebar có ô tìm kiếm; grid dùng `<table>` tự viết, phân trang phía server (lọc, sắp xếp và phân trang đều chạy ở server nên chưa cần TanStack Table; thêm TanStack Virtual khi một trang quá dài)
 - Lọc theo tham số, sắp xếp nhiều cột, hiển thị đúng các kiểu đặc biệt (JSON, NULL, binary…)
 - Mở nhiều tab, xem cấu trúc bảng, hủy query đang chạy
 
-Xong khi: bảng 1 triệu dòng mở trang đầu trong dưới 1 giây.
+Xong khi: bảng 1 triệu dòng mở trang đầu trong dưới 1 giây. Đã đo: khoảng 17ms trên PostgreSQL và MySQL.
 
-### Phase 3: Điều hướng FK hai chiều
+Còn lại: xem cấu trúc bảng, sắp xếp nhiều cột.
+
+### Phase 3: Điều hướng FK
 Mục tiêu: đây là tính năng khác biệt chính so với TablePlus.
-- Ô FK hiển thị dạng link; hover để xem trước dòng được tham chiếu
+- Ô FK hiển thị dạng link; bấm để mở dòng được tham chiếu ở panel bên phải
 - Lookup theo lô `WHERE id IN (…)` cho mỗi trang (tránh N+1)
 - Panel bên phải có breadcrumb, đi được nhiều cấp
-- Danh sách các bảng tham chiếu tới dòng hiện tại, kèm số lượng (đếm lazy)
+- Tạm hoãn: danh sách các bảng tham chiếu tới dòng hiện tại kèm số lượng (đã làm ở commit `07e2e16`, gỡ ở `406e0de`), và xem trước khi hover
 - Hỗ trợ FK nhiều cột và FK tự tham chiếu
 
-Xong khi: đi được từ đơn hàng tới khách hàng rồi tới các đơn của khách đó chỉ bằng click.
+Xong khi: đi được từ đơn hàng tới khách hàng, rồi tiếp tới các bản ghi mà khách hàng đó tham chiếu, chỉ bằng click.
 
 ### Phase 4: Chỉnh sửa dữ liệu
 Mục tiêu: sửa dữ liệu nhanh nhưng an toàn.
@@ -96,6 +100,15 @@ Mục tiêu: sửa dữ liệu nhanh nhưng an toàn.
 - Đánh dấu các thay đổi đang chờ; sinh SQL theo PK cho từng dialect
 - Xem trước SQL, commit trong transaction, rollback, hủy tất cả
 - Chặn sửa bảng không có PK; chế độ chỉ đọc cho production
+
+Chia làm hai phần:
+- 4a: sửa ô, xoá dòng
+- 4b: thêm dòng, nhân bản dòng
+
+Quyết định:
+- Câu `UPDATE`/`DELETE` lọc theo PK và kiểm tra mỗi câu ảnh hưởng đúng 1 dòng; nếu không thì rollback cả transaction
+- Màn xem trước hiện SQL đã điền giá trị cho dễ đọc; khi chạy thật vẫn dùng tham số
+- Kết nối gắn tag `production` mặc định chỉ đọc, có nút cho phép sửa theo từng phiên
 
 Xong khi: mọi thay đổi đều qua bước xem trước SQL; commit lỗi không để lại dữ liệu nửa vời.
 
@@ -119,6 +132,7 @@ Xong khi: không còn lỗi nghiêm trọng nào; cài đặt xong là chạy, k
 ### Phase 7: Mở rộng
 - SQL Server, MongoDB, Redis (cần mở rộng `Driver` interface cho dữ liệu không quan hệ)
 - ERD tạo từ schema, schema diff
+- SSH tunnel (đã có bản cài đặt trong `git stash`)
 - Ưu tiên backlog theo phản hồi beta
 
 ## Rủi ro chính
