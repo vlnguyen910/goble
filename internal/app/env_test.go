@@ -6,14 +6,14 @@ import (
 
 	_ "github.com/vlnguyen910/goble/internal/adapter/sqlite"
 	"github.com/vlnguyen910/goble/internal/app"
-	"github.com/vlnguyen910/goble/internal/secrets"
+	"github.com/vlnguyen910/goble/internal/keychain"
 	"github.com/vlnguyen910/goble/internal/storage"
 )
 
 type env struct {
 	dir      string
 	store    *storage.Store
-	secrets  *secrets.Memory
+	secrets  *keychain.Memory
 	sessions *app.Sessions
 	conns    *app.ConnectionService
 	dbs      *app.DatabaseService
@@ -22,7 +22,7 @@ type env struct {
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	dir := t.TempDir()
-	mem := secrets.NewMemory()
+	mem := keychain.NewMemory()
 	store := storage.New(filepath.Join(dir, "connections.json"), mem)
 	sessions := app.NewSessions(store)
 	t.Cleanup(func() { sessions.DisconnectAll() })

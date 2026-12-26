@@ -10,21 +10,21 @@ import (
 
 	_ "github.com/vlnguyen910/goble/internal/adapter/sqlite"
 	"github.com/vlnguyen910/goble/internal/cli"
-	"github.com/vlnguyen910/goble/internal/secrets"
+	"github.com/vlnguyen910/goble/internal/keychain"
 	"github.com/vlnguyen910/goble/internal/storage"
 )
 
 type env struct {
 	app     *cli.App
 	out     *bytes.Buffer
-	secrets *secrets.Memory
+	secrets *keychain.Memory
 	dbURL   string
 }
 
 func newEnv(t *testing.T, stdin string) *env {
 	t.Helper()
 	dir := t.TempDir()
-	mem := secrets.NewMemory()
+	mem := keychain.NewMemory()
 	out := &bytes.Buffer{}
 	return &env{
 		app: &cli.App{

@@ -8,11 +8,11 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"github.com/vlnguyen910/goble/internal/app"
 	_ "github.com/vlnguyen910/goble/internal/adapter/mysql"
 	_ "github.com/vlnguyen910/goble/internal/adapter/postgres"
 	_ "github.com/vlnguyen910/goble/internal/adapter/sqlite"
-	"github.com/vlnguyen910/goble/internal/secrets"
+	"github.com/vlnguyen910/goble/internal/app"
+	"github.com/vlnguyen910/goble/internal/keychain"
 	"github.com/vlnguyen910/goble/internal/storage"
 )
 
@@ -32,7 +32,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	secrets, err := secrets.Detect(filepath.Join(dir, appName, "secrets.enc"), secrets.MachineIDPath)
+	secrets, err := keychain.Detect(filepath.Join(dir, appName, "secrets.enc"), keychain.MachineIDPath)
 	if err != nil {
 		return err
 	}

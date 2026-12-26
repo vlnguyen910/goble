@@ -1,6 +1,8 @@
 package connstr
 
-import "fmt"
+import (
+	"fmt"
+)
 
 type Driver int
 
@@ -35,4 +37,14 @@ func (d Driver) String() string {
 	default:
 		return "unknown"
 	}
+}
+
+type ConnConfig struct {
+	Driver   Driver
+	User     string
+	Password string
+	Host     string
+	Port     int
+	Database string
+	Params   map[string]string
 }

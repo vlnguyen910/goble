@@ -10,16 +10,16 @@ import (
 	"testing"
 
 	"github.com/vlnguyen910/goble/internal/connstr"
-	"github.com/vlnguyen910/goble/internal/secrets"
+	"github.com/vlnguyen910/goble/internal/keychain"
 	"github.com/vlnguyen910/goble/internal/storage"
 )
 
 const password = "s3cret-pa55"
 
-func newStore(t *testing.T) (*storage.Store, string, *secrets.Memory) {
+func newStore(t *testing.T) (*storage.Store, string, *keychain.Memory) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "goble", "connections.json")
-	mem := secrets.NewMemory()
+	mem := keychain.NewMemory()
 	return storage.New(path, mem), path, mem
 }
 
@@ -199,7 +199,7 @@ func TestDeleteRemovesEntryAndSecret(t *testing.T) {
 	if got, _ := s.List(); len(got) != 0 {
 		t.Errorf("entry still listed: %+v", got)
 	}
-	if _, err := mem.Get(saved.ID); !errors.Is(err, secrets.ErrNotFound) {
+	if _, err := mem.Get(saved.ID); !errors.Is(err, keychain.ErrNotFound) {
 		t.Errorf("secret should be deleted, got %v", err)
 	}
 	if err := s.Delete(saved.ID); !errors.Is(err, storage.ErrNotFound) {
@@ -220,13 +220,13 @@ func TestListCorruptFile(t *testing.T) {
 	}
 }
 
-type failingSecrets struct{ secrets.Store }
+type failingSecrets struct{ keychain.Store }
 
 func (failingSecrets) Set(id, secret string) error { return errors.New("keychain unavailable") }
 
 func TestSaveFailsWhenKeychainFails(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "connections.json")
-	s := storage.New(path, failingSecrets{secrets.NewMemory()})
+	s := storage.New(path, failingSecrets{keychain.NewMemory()})
 
 	if _, err := s.Save(pgConn("prod"), password); err == nil {
 		t.Fatal("expected error")
@@ -289,7 +289,7 @@ func TestConcurrentSaves(t *testing.T) {
 }
 
 func TestAskPasswordIsNotStored(t *testing.T) {
-	mem := secrets.NewMemory()
+	mem := keychain.NewMemory()
 	s := storage.New(filepath.Join(t.TempDir(), "connections.json"), mem)
 
 	c, err := s.Save(storage.SavedConn{Name: "pg", Driver: "postgres", Host: "localhost"}, "hunter2")
@@ -305,7 +305,7 @@ func TestAskPasswordIsNotStored(t *testing.T) {
 	if c.HasPassword {
 		t.Error("HasPassword is set on a connection that asks for its password")
 	}
-	if _, err := mem.Get(c.ID); !errors.Is(err, secrets.ErrNotFound) {
+	if _, err := mem.Get(c.ID); !errors.Is(err, keychain.ErrNotFound) {
 		t.Errorf("secret still in keychain: err = %v", err)
 	}
 	if _, err := s.Config(c.ID); !errors.Is(err, storage.ErrPasswordRequired) {

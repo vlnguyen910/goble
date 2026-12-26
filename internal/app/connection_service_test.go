@@ -10,7 +10,7 @@ import (
 	"github.com/vlnguyen910/goble/internal/app"
 	"github.com/vlnguyen910/goble/internal/connstr"
 	"github.com/vlnguyen910/goble/internal/db"
-	"github.com/vlnguyen910/goble/internal/secrets"
+	"github.com/vlnguyen910/goble/internal/keychain"
 	"github.com/vlnguyen910/goble/internal/storage"
 )
 
@@ -248,7 +248,7 @@ func TestSaveAskPassword(t *testing.T) {
 	if _, err := e.conns.Save(f); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.secrets.Get(saved.ID); !errors.Is(err, secrets.ErrNotFound) {
+	if _, err := e.secrets.Get(saved.ID); !errors.Is(err, keychain.ErrNotFound) {
 		t.Errorf("secret still in keychain: err = %v", err)
 	}
 	if _, err := e.sessions.Connect(context.Background(), saved.ID); !errors.Is(err, storage.ErrPasswordRequired) {

@@ -2,8 +2,33 @@ package db
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
+
+	"github.com/vlnguyen910/goble/internal/connstr"
 )
+
+type Table struct {
+	Schema string `json:"schema"`
+	Name   string `json:"name"`
+}
+
+type Column struct {
+	Name     string  `json:"name"`
+	Type     string  `json:"type"`
+	Nullable bool    `json:"nullable"`
+	IsPK     bool    `json:"is_pk"`
+	Default  *string `json:"default"`
+}
+
+type ForeignKey struct {
+	Name       string   `json:"name"`
+	Columns    []string `json:"columns"`
+	RefSchema  string   `json:"ref_schema"`
+	RefTable   string   `json:"ref_table"`
+	RefColumns []string `json:"ref_columns"`
+}
 
 type Rows interface {
 	Columns() []Column
@@ -34,4 +59,29 @@ type Conn interface {
 	Querier
 	io.Closer
 	Dialect() Dialect
+}
+
+var ErrDriverNotRegistered = errors.New("driver not registered")
+
+type OpenFunc func(ctx context.Context, cfg connstr.ConnConfig) (Conn, error)
+
+var openers = map[connstr.Driver]OpenFunc{}
+
+func Register(d connstr.Driver, f OpenFunc) {
+	if _, ok := openers[d]; ok {
+		panic(fmt.Sprintf("db: driver %v registered twice", d))
+	}
+	openers[d] = f
+}
+
+func Open(ctx context.Context, cfg connstr.ConnConfig) (Conn, error) {
+	f, ok := openers[cfg.Driver]
+	if !ok {
+		return nil, fmt.Errorf("%w: %v", ErrDriverNotRegistered, cfg.Driver)
+	}
+	conn, err := f(ctx, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("open %v: %w", cfg.Driver, err)
+	}
+	return conn, nil
 }
