@@ -1,9 +1,8 @@
 <script lang="ts">
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
-  import Table2 from "@lucide/svelte/icons/table-2";
   import X from "@lucide/svelte/icons/x";
   import { isBinary } from "$lib/api";
-  import { fkKey, referenceFilters, rowValues, workspace, type TableTab } from "$lib/state/workspace.svelte";
+  import { fkKey, rowValues, type TableTab } from "$lib/state/workspace.svelte";
   import FkLink from "./FkLink.svelte";
   import { formatCell } from "./grid";
 
@@ -76,33 +75,6 @@
           </div>
         {/each}
       </dl>
-
-      <section class="flex flex-col gap-2">
-        <h3 class="text-faint text-[11px] font-semibold tracking-[0.06em]">ĐƯỢC THAM CHIẾU BỞI</h3>
-        {#if step.refs === null}
-          <p class="text-muted-foreground text-xs">Đang đếm…</p>
-        {:else}
-          {#each step.refs as { reference, count }, i (i)}
-            {const filters = $derived(referenceFilters(reference, values))}
-            <button
-              type="button"
-              disabled={!filters}
-              title="Mở {reference.table} lọc theo dòng này"
-              class="border-input bg-background hover:bg-hover focus-visible:outline-ring flex min-h-11 items-center gap-2.5 rounded-lg border px-3 text-left font-mono text-xs focus-visible:outline-2 disabled:opacity-50"
-              onclick={() => filters && workspace.openTable(reference.schema, reference.table, filters)}
-            >
-              <Table2 size={15} strokeWidth={1.8} class="text-primary flex-none" aria-hidden="true" />
-              <span class="min-w-0 flex-1 truncate">
-                {reference.schema === step.schema ? "" : `${reference.schema}.`}{reference.table}.{(reference.columns ?? []).join(", ")}
-              </span>
-              <span class="bg-input rounded-full px-2 py-0.5 font-semibold {count ? '' : 'text-muted-foreground'}">{count}</span>
-              <ChevronRight size={14} strokeWidth={1.8} aria-hidden="true" />
-            </button>
-          {:else}
-            <p class="text-muted-foreground text-xs">Không có bảng nào tham chiếu tới bảng này.</p>
-          {/each}
-        {/if}
-      </section>
     {/if}
   </div>
 </aside>

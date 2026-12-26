@@ -239,35 +239,6 @@ func Run(t *testing.T, conn db.Conn, schema string) {
 		}
 	})
 
-	t.Run("References", func(t *testing.T) {
-		refs, err := conn.References(ctx, schema, "users")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(refs) != 1 || refs[0].Table != "orders" || refs[0].Schema != schema ||
-			!slices.Equal(refs[0].Columns, []string{"user_id"}) || !slices.Equal(refs[0].RefColumns, []string{"id"}) {
-			t.Errorf("References(users) = %+v", refs)
-		}
-
-		refs, err = conn.References(ctx, schema, "accounts")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(refs) != 1 || refs[0].Table != "invoices" ||
-			!slices.Equal(refs[0].Columns, []string{"tenant_id", "account_id"}) ||
-			!slices.Equal(refs[0].RefColumns, []string{"tenant_id", "id"}) {
-			t.Errorf("References(accounts) = %+v", refs)
-		}
-
-		refs, err = conn.References(ctx, schema, "orders")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(refs) != 0 {
-			t.Errorf("References(orders) = %+v, want none", refs)
-		}
-	})
-
 	t.Run("Browse", func(t *testing.T) {
 		cols, err := conn.Columns(ctx, schema, "users")
 		if err != nil {

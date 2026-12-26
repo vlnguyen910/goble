@@ -147,29 +147,6 @@ func (c *conn) ForeignKeys(ctx context.Context, schema, table string) ([]db.Fore
 	}, schema, table)
 }
 
-func (c *conn) References(ctx context.Context, schema, table string) ([]db.Reference, error) {
-	const q = `SELECT n.nspname, c.relname, con.conname,
-			ARRAY(SELECT a.attname::text
-				FROM unnest(con.conkey) WITH ORDINALITY AS k(attnum, ord)
-				JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.attnum
-				ORDER BY k.ord),
-			ARRAY(SELECT a.attname::text
-				FROM unnest(con.confkey) WITH ORDINALITY AS k(attnum, ord)
-				JOIN pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k.attnum
-				ORDER BY k.ord)
-		FROM pg_constraint con
-		JOIN pg_class c ON c.oid = con.conrelid
-		JOIN pg_namespace n ON n.oid = c.relnamespace
-		JOIN pg_class rc ON rc.oid = con.confrelid
-		JOIN pg_namespace rn ON rn.oid = rc.relnamespace
-		WHERE con.contype = 'f' AND rn.nspname = $1 AND rc.relname = $2
-		ORDER BY n.nspname, c.relname, con.conname`
-	return collect(ctx, c.pool, q, func(r pgx.Rows) (db.Reference, error) {
-		var ref db.Reference
-		return ref, r.Scan(&ref.Schema, &ref.Table, &ref.Name, &ref.Columns, &ref.RefColumns)
-	}, schema, table)
-}
-
 func collect[T any](ctx context.Context, pool *pgxpool.Pool, sql string, scan func(pgx.Rows) (T, error), args ...any) ([]T, error) {
 	r, err := pool.Query(ctx, sql, args...)
 	if err != nil {

@@ -6,8 +6,6 @@ import {
   type Filter,
   type ForeignKey,
   type Page,
-  type Reference,
-  type ReferenceCount,
   type Sort,
   type Table,
 } from "$lib/api";
@@ -21,7 +19,6 @@ export type RefStep = {
   table: string;
   key: Record<string, string>;
   page: Page | null;
-  refs: ReferenceCount[] | null;
   error: string;
 };
 
@@ -43,17 +40,6 @@ export function fkKey(fk: ForeignKey, values: Record<string, string>): Record<st
     key[refs[i]] = values[cols[i]];
   }
   return cols.length ? key : null;
-}
-
-export function referenceFilters(ref: Reference, values: Record<string, string>): Filter[] | null {
-  const cols = ref.columns ?? [];
-  const refCols = ref.ref_columns ?? [];
-  const filters: Filter[] = [];
-  for (let i = 0; i < cols.length; i++) {
-    if (!(refCols[i] in values)) return null;
-    filters.push({ column: cols[i], op: Op.OpEq, value: values[refCols[i]] });
-  }
-  return filters;
 }
 
 export type SchemaNode = { name: string; open: boolean; tables: Table[] | null; error: string };
@@ -78,12 +64,11 @@ export class TableTab {
 
   #request: ReturnType<typeof DatabaseService.Browse> | null = null;
 
-  constructor(connId: string, schema: string, table: string, filters: Filter[] = []) {
+  constructor(connId: string, schema: string, table: string) {
     this.connId = connId;
     this.schema = schema;
     this.table = table;
     this.key = `${schema}.${table}`;
-    this.filters = filters;
   }
 
   async load() {
@@ -141,7 +126,7 @@ export class TableTab {
   pushRef(fk: ForeignKey, values: Record<string, string>, from: string) {
     const key = fkKey(fk, values);
     if (!key) return;
-    this.trail.push({ from, schema: fk.ref_schema, table: fk.ref_table, key, page: null, refs: null, error: "" });
+    this.trail.push({ from, schema: fk.ref_schema, table: fk.ref_table, key, page: null, error: "" });
     this.#loadStep(this.trail[this.trail.length - 1]);
   }
 
@@ -157,8 +142,6 @@ export class TableTab {
   async #loadStep(step: RefStep) {
     try {
       step.page = await DatabaseService.Row(this.connId, step.schema, step.table, step.key);
-      const values = rowValues(step.page.columns ?? [], step.page.rows?.[0] ?? null);
-      step.refs = (await DatabaseService.References(this.connId, step.schema, step.table, values)) ?? [];
     } catch (err) {
       step.error = errorMessage(err);
     }
@@ -229,13 +212,11 @@ class Workspace {
     await Promise.all(this.schemas.map((s) => this.loadTables(s)));
   }
 
-  openTable(schema: string, table: string, filters?: Filter[]) {
+  openTable(schema: string, table: string) {
     if (!this.session) return;
     const key = `${schema}.${table}`;
-    const existing = this.tabs.find((t) => t.key === key);
-    if (existing && filters) existing.setFilters(filters);
-    if (!existing) {
-      const tab = new TableTab(this.session.id, schema, table, filters);
+    if (!this.tabs.some((t) => t.key === key)) {
+      const tab = new TableTab(this.session.id, schema, table);
       this.tabs.push(tab);
       tab.load();
     }

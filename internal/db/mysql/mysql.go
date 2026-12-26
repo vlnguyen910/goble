@@ -146,36 +146,3 @@ func (c *conn) ForeignKeys(ctx context.Context, schema, table string) ([]db.Fore
 	}
 	return fks, rows.Err()
 }
-
-func (c *conn) References(ctx context.Context, schema, table string) ([]db.Reference, error) {
-	const q = `SELECT table_schema, table_name, constraint_name, column_name, referenced_column_name
-		FROM information_schema.key_column_usage
-		WHERE referenced_table_schema = ? AND referenced_table_name = ?
-		ORDER BY table_schema, table_name, constraint_name, ordinal_position`
-	rows, err := c.db.QueryContext(ctx, q, schema, table)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var refs []db.Reference
-	for rows.Next() {
-		var refSchema, refTable, name, col, refCol string
-		if err := rows.Scan(&refSchema, &refTable, &name, &col, &refCol); err != nil {
-			return nil, err
-		}
-		if n := len(refs); n > 0 && refs[n-1].Schema == refSchema && refs[n-1].Table == refTable && refs[n-1].Name == name {
-			refs[n-1].Columns = append(refs[n-1].Columns, col)
-			refs[n-1].RefColumns = append(refs[n-1].RefColumns, refCol)
-			continue
-		}
-		refs = append(refs, db.Reference{
-			Schema:     refSchema,
-			Table:      refTable,
-			Name:       name,
-			Columns:    []string{col},
-			RefColumns: []string{refCol},
-		})
-	}
-	return refs, rows.Err()
-}
