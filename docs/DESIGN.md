@@ -323,7 +323,7 @@ No animation is defined. State changes such as selecting a row, opening the refe
 
 The interface is written in Vietnamese, in short and direct phrases. Keep technical terms that developers already use in English: Database, Query, Commit, Host, Port, User, SSL mode, Tag.
 
-- **Buttons** say what happens: "Kiểm tra kết nối", "Lưu", "Xem SQL".
+- **Buttons** say what happens: "Kiểm tra kết nối", "Lưu", "Huỷ tất cả".
 - **Errors** say what to do next: "Dán URL hoặc chọn loại database trước."
 - **Confirmations** name the thing affected: "Đã lưu “shop-staging”".
 - **Counts** are plain: "1 thay đổi chưa lưu", "8 dòng · trang 1/1".
@@ -356,7 +356,7 @@ Never show a password or password hash in clear text.
 
 **Foreign key link.** Underlined, tinted and marked with "↗". It turns solid `secondary` while its row is open in the reference panel.
 
-**Pending change.** The edited cell gets `pending-surface`, peach text and a 1px inset peach outline. The status bar shows how many changes are waiting, next to "Xem SQL" and "Commit".
+**Pending change.** The edited cell gets `pending-surface`, peach text and a 1px inset peach outline. The status bar shows how many changes are waiting, next to "Huỷ tất cả" and "Lưu". After saving it shows how many changes were saved.
 
 **Reference panel.** The top line shows the path from the source column to the target table. Below it come the row's fields, then the tables that reference it, with counts.
 
@@ -365,7 +365,7 @@ Never show a password or password hash in clear text.
 ## Do's and Don'ts
 
 - Do keep blue for foreign keys and links in the workspace.
-- Do show the SQL for pending changes before they are committed.
+- Do report how many changes were saved, and keep pending changes when saving fails.
 - Do pair every status color with text, a shape or an outline.
 - Do use JetBrains Mono for every value that comes from a database.
 - Do keep body text at a contrast of at least 4.5:1.

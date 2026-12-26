@@ -1,7 +1,9 @@
 import {
+  ChangeKind,
   DatabaseService,
   errorMessage,
   Op,
+  type Change,
   type Column,
   type Filter,
   type ForeignKey,
@@ -42,6 +44,26 @@ export function fkKey(fk: ForeignKey, values: Record<string, string>): Record<st
   return cols.length ? key : null;
 }
 
+export type PendingRow = {
+  key: Record<string, string>;
+  values: Record<string, string | null>;
+  deleted: boolean;
+};
+
+export function rowKey(columns: Column[], row: unknown[]): Record<string, string> | null {
+  const key: Record<string, string> = {};
+  let found = false;
+  for (const [i, c] of columns.entries()) {
+    if (!c.is_pk) continue;
+    if (typeof row[i] !== "string") return null;
+    key[c.name] = row[i];
+    found = true;
+  }
+  return found ? key : null;
+}
+
+const keyId = (key: Record<string, string>) => JSON.stringify(key);
+
 export type SchemaNode = { name: string; open: boolean; tables: Table[] | null; error: string };
 
 export class TableTab {
@@ -59,8 +81,14 @@ export class TableTab {
   error = $state("");
   trail: RefStep[] = $state([]);
   source = $state("");
+  pending: Record<string, PendingRow> = $state({});
+  notice = $state("");
+  saveError = $state("");
+  saving = $state(false);
 
   pages = $derived(Math.max(1, Math.ceil((this.data?.total ?? 0) / pageSize)));
+  hasKey = $derived(this.data?.columns?.some((c) => c.is_pk) ?? false);
+  changeCount = $derived(Object.keys(this.pending).length);
 
   #request: ReturnType<typeof DatabaseService.FetchTablePage> | null = null;
 
@@ -147,6 +175,69 @@ export class TableTab {
     }
   }
 
+  pendingFor(row: unknown[]): PendingRow | undefined {
+    const key = rowKey(this.data?.columns ?? [], row);
+    return key ? this.pending[keyId(key)] : undefined;
+  }
+
+  setCell(row: unknown[], col: number, value: string | null) {
+    const columns = this.data?.columns ?? [];
+    const key = rowKey(columns, row);
+    if (!key) return;
+    const id = keyId(key);
+    const entry = this.pending[id] ?? { key, values: {}, deleted: false };
+    const name = columns[col].name;
+    if (value === row[col]) delete entry.values[name];
+    else entry.values[name] = value;
+    this.#store(id, entry);
+  }
+
+  toggleDelete(row: unknown[]) {
+    const key = rowKey(this.data?.columns ?? [], row);
+    if (!key) return;
+    const id = keyId(key);
+    const entry = this.pending[id] ?? { key, values: {}, deleted: false };
+    entry.deleted = !entry.deleted;
+    this.#store(id, entry);
+  }
+
+  #store(id: string, entry: PendingRow) {
+    this.notice = "";
+    this.saveError = "";
+    if (entry.deleted || Object.keys(entry.values).length) this.pending[id] = entry;
+    else delete this.pending[id];
+  }
+
+  discardChanges() {
+    this.pending = {};
+    this.saveError = "";
+  }
+
+  changes(): Change[] {
+    return Object.values(this.pending).map((p) =>
+      p.deleted
+        ? { kind: ChangeKind.ChangeDelete, key: p.key, values: null }
+        : { kind: ChangeKind.ChangeUpdate, key: p.key, values: p.values },
+    );
+  }
+
+  async saveChanges() {
+    if (this.saving || !this.changeCount) return;
+    this.saving = true;
+    this.saveError = "";
+    try {
+      const n = await DatabaseService.ApplyChanges(this.connId, this.schema, this.table, this.changes());
+      this.pending = {};
+      this.notice = `Đã lưu ${n} thay đổi`;
+      this.closePanel();
+      await this.load();
+    } catch (err) {
+      this.saveError = errorMessage(err);
+    } finally {
+      this.saving = false;
+    }
+  }
+
   toggleSort(column: string) {
     if (this.sort?.column !== column) this.sort = { column, desc: false };
     else if (!this.sort.desc) this.sort = { column, desc: true };
@@ -165,7 +256,8 @@ export class TableTab {
 }
 
 class Workspace {
-  session: ActiveSession | null = null;
+  session: ActiveSession | null = $state.raw(null);
+  writable = $state(false);
   schemas: SchemaNode[] = $state([]);
   tabs: TableTab[] = $state([]);
   activeKey = $state("");
@@ -173,9 +265,11 @@ class Workspace {
   error = $state("");
 
   active = $derived(this.tabs.find((t) => t.key === this.activeKey));
+  readOnly = $derived(this.session?.env === "production" && !this.writable);
 
   async open(session: ActiveSession) {
     this.session = session;
+    this.writable = false;
     this.schemas = [];
     this.tabs = [];
     this.activeKey = "";

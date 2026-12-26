@@ -16,7 +16,10 @@ const (
 	maxPageSize  = 1000
 )
 
-var ErrTableNotFound = errors.New("table not found")
+var (
+	ErrTableNotFound = errors.New("table not found")
+	ErrRowNotMatched = errors.New("row no longer matches its primary key")
+)
 
 type QueryResult struct {
 	Columns   []db.Column `json:"columns"`
@@ -93,6 +96,71 @@ func (s *DatabaseService) FindRowByKey(ctx context.Context, id, schema, table st
 		filters = append(filters, db.Filter{Column: col, Op: db.OpEq, Value: key[col]})
 	}
 	return s.fetchPage(ctx, id, db.Browse{Schema: schema, Table: table, Filters: filters, Limit: 1}, false)
+}
+
+func (s *DatabaseService) PreviewChanges(ctx context.Context, id, schema, table string, changes []db.Change) ([]string, error) {
+	_, stmts, err := s.buildChanges(ctx, id, schema, table, changes)
+	if err != nil {
+		return nil, err
+	}
+	previews := make([]string, len(stmts))
+	for i, st := range stmts {
+		previews[i] = st.Preview + ";"
+	}
+	return previews, nil
+}
+
+func (s *DatabaseService) ApplyChanges(ctx context.Context, id, schema, table string, changes []db.Change) (int64, error) {
+	conn, stmts, err := s.buildChanges(ctx, id, schema, table, changes)
+	if err != nil {
+		return 0, err
+	}
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback(ctx)
+
+	var affected int64
+	for i, st := range stmts {
+		n, err := tx.Exec(ctx, st.SQL, st.Args...)
+		if err != nil {
+			return 0, fmt.Errorf("change %d: %w", i+1, err)
+		}
+		if n != 1 {
+			return 0, fmt.Errorf("change %d: %w (%d rows affected)", i+1, ErrRowNotMatched, n)
+		}
+		affected += n
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, err
+	}
+	return affected, nil
+}
+
+func (s *DatabaseService) buildChanges(ctx context.Context, id, schema, table string, changes []db.Change) (db.Conn, []db.Statement, error) {
+	if len(changes) == 0 {
+		return nil, nil, errors.New("no changes to apply")
+	}
+	conn, err := s.sessions.Connect(ctx, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	cols, err := conn.Columns(ctx, schema, table)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(cols) == 0 {
+		return nil, nil, fmt.Errorf("%w: %s.%s", ErrTableNotFound, schema, table)
+	}
+	stmts := make([]db.Statement, len(changes))
+	for i, c := range changes {
+		stmts[i], err = conn.Dialect().BuildChange(schema, table, c, cols)
+		if err != nil {
+			return nil, nil, fmt.Errorf("change %d: %w", i+1, err)
+		}
+	}
+	return conn, stmts, nil
 }
 
 func (s *DatabaseService) fetchPage(ctx context.Context, id string, b db.Browse, withCount bool) (TablePage, error) {

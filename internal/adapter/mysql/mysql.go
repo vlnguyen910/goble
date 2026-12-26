@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
-	_ "github.com/go-sql-driver/mysql"
+	"github.com/go-sql-driver/mysql"
 
 	"github.com/vlnguyen910/goble/internal/adapter/sqlrows"
 	"github.com/vlnguyen910/goble/internal/connstr"
@@ -25,7 +25,13 @@ func Open(ctx context.Context, cfg connstr.ConnConfig) (db.Conn, error) {
 	if err != nil {
 		return nil, fmt.Errorf("mysql: %w", err)
 	}
-	sqlDB, err := sql.Open("mysql", dsn)
+	mcfg, err := mysql.ParseDSN(dsn)
+	if err != nil {
+		return nil, fmt.Errorf("mysql: %w", err)
+	}
+	// Without this, an UPDATE that writes the current value reports 0 affected rows.
+	mcfg.ClientFoundRows = true
+	sqlDB, err := sql.Open("mysql", mcfg.FormatDSN())
 	if err != nil {
 		return nil, fmt.Errorf("mysql: open: %w", err)
 	}
@@ -41,6 +47,8 @@ func (c *conn) Dialect() db.Dialect { return db.DialectMySQL }
 func (c *conn) Ping(ctx context.Context) error { return c.db.PingContext(ctx) }
 
 func (c *conn) Close() error { return c.db.Close() }
+
+func (c *conn) Begin(ctx context.Context) (db.Tx, error) { return sqlrows.Begin(ctx, c.db) }
 
 func (c *conn) Query(ctx context.Context, query string, args ...any) (db.Rows, error) {
 	return sqlrows.Query(ctx, c.db, query, args...)

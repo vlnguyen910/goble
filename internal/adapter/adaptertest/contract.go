@@ -290,6 +290,76 @@ func Run(t *testing.T, conn db.Conn, schema string) {
 			})
 		}
 	})
+
+	t.Run("Changes", func(t *testing.T) {
+		cols, err := conn.Columns(ctx, schema, "users")
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec := func(t *testing.T, tx db.Tx, c db.Change, want int64) {
+			t.Helper()
+			st, err := conn.Dialect().BuildChange(schema, "users", c, cols)
+			if err != nil {
+				t.Fatal(err)
+			}
+			n, err := tx.Exec(ctx, st.SQL, st.Args...)
+			if err != nil {
+				t.Fatalf("%s: %v", st.SQL, err)
+			}
+			if n != want {
+				t.Errorf("%s: %d rows affected, want %d", st.Preview, n, want)
+			}
+		}
+		name := func(v string) *string { return &v }
+		key := map[string]string{"id": "10"}
+		insert := "INSERT INTO " + conn.Dialect().Ident(schema, "users") + " (id, name) VALUES (10, 'tmp')"
+
+		tx, err := conn.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, insert); err != nil {
+			t.Fatal(err)
+		}
+		exec(t, tx, db.Change{Kind: db.ChangeUpdate, Key: key, Values: map[string]*string{"name": name("cam")}}, 1)
+		exec(t, tx, db.Change{Kind: db.ChangeUpdate, Key: key, Values: map[string]*string{"name": name("cam")}}, 1)
+		exec(t, tx, db.Change{Kind: db.ChangeUpdate, Key: key, Values: map[string]*string{"status": nil}}, 1)
+		exec(t, tx, db.Change{Kind: db.ChangeUpdate, Key: map[string]string{"id": "99"}, Values: map[string]*string{"name": name("x")}}, 0)
+		if err := tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+
+		row := func() [][]any {
+			return queryAll(t, conn, "SELECT name, status FROM "+conn.Dialect().Ident(schema, "users")+" WHERE id = 10", nil)
+		}
+		if got := row(); len(got) != 1 || fmt.Sprint(got[0][0]) != "cam" || got[0][1] != nil {
+			t.Fatalf("after commit: %v", got)
+		}
+
+		tx, err = conn.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec(t, tx, db.Change{Kind: db.ChangeDelete, Key: key}, 1)
+		if err := tx.Rollback(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if got := row(); len(got) != 1 {
+			t.Fatalf("rollback did not keep the row: %v", got)
+		}
+
+		tx, err = conn.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec(t, tx, db.Change{Kind: db.ChangeDelete, Key: key}, 1)
+		if err := tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if got := row(); len(got) != 0 {
+			t.Fatalf("delete did not remove the row: %v", got)
+		}
+	})
 }
 
 func queryAll(t *testing.T, conn db.Conn, sql string, args []any) [][]any {

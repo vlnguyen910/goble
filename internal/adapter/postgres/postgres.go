@@ -44,6 +44,30 @@ func (c *conn) Close() error {
 	return nil
 }
 
+func (c *conn) Begin(ctx context.Context) (db.Tx, error) {
+	t, err := c.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return tx{tx: t}, nil
+}
+
+type tx struct {
+	tx pgx.Tx
+}
+
+func (t tx) Exec(ctx context.Context, sql string, args ...any) (int64, error) {
+	tag, err := t.tx.Exec(ctx, sql, args...)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
+}
+
+func (t tx) Commit(ctx context.Context) error { return t.tx.Commit(ctx) }
+
+func (t tx) Rollback(ctx context.Context) error { return t.tx.Rollback(ctx) }
+
 func (c *conn) Query(ctx context.Context, sql string, args ...any) (db.Rows, error) {
 	r, err := c.pool.Query(ctx, sql, args...)
 	if err != nil {

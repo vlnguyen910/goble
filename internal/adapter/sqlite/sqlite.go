@@ -48,6 +48,8 @@ func (c *conn) Ping(ctx context.Context) error { return c.db.PingContext(ctx) }
 
 func (c *conn) Close() error { return c.db.Close() }
 
+func (c *conn) Begin(ctx context.Context) (db.Tx, error) { return sqlrows.Begin(ctx, c.db) }
+
 func (c *conn) Query(ctx context.Context, query string, args ...any) (db.Rows, error) {
 	return sqlrows.Query(ctx, c.db, query, args...)
 }

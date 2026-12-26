@@ -17,7 +17,7 @@ MVP 1.0 dự kiến hoàn thành trong khoảng 3 đến 5 tháng, qua 7 phase (
 | 1 | Quản lý kết nối | Dán URL hoặc điền form, keychain | Xong |
 | 2 | Schema và data grid | Sidebar schema, grid phân trang, lọc, sắp xếp | Xong phần chính |
 | 3 | Điều hướng FK | Panel có breadcrumb, đi nhiều cấp | Xong phần chính |
-| 4 | Chỉnh sửa dữ liệu | Sửa ô trực tiếp, xem trước SQL, commit hoặc hủy | Đang làm |
+| 4 | Chỉnh sửa dữ liệu | Sửa ô trực tiếp, lưu trong transaction hoặc hủy | Đang làm |
 | 5 | SQL editor và xuất dữ liệu | Autocomplete, lịch sử query, xuất CSV/JSON | Chưa |
 | 6 | Ổn định và phát hành | Bản 1.0 đã ký số cho 3 OS | Chưa |
 | 7 | Mở rộng | SSH tunnel, SQL Server, MongoDB, Redis, ERD, schema diff | Sau 1.0 |
@@ -98,7 +98,7 @@ Xong khi: đi được từ đơn hàng tới khách hàng, rồi tiếp tới c
 Mục tiêu: sửa dữ liệu nhanh nhưng an toàn.
 - Sửa ô trực tiếp theo kiểu dữ liệu; thêm, xóa, nhân bản dòng
 - Đánh dấu các thay đổi đang chờ; sinh SQL theo PK cho từng dialect
-- Xem trước SQL, commit trong transaction, rollback, hủy tất cả
+- Lưu trong transaction, rollback, hủy tất cả; báo số thay đổi đã lưu
 - Chặn sửa bảng không có PK; chế độ chỉ đọc cho production
 
 Chia làm hai phần:
@@ -107,10 +107,10 @@ Chia làm hai phần:
 
 Quyết định:
 - Câu `UPDATE`/`DELETE` lọc theo PK và kiểm tra mỗi câu ảnh hưởng đúng 1 dòng; nếu không thì rollback cả transaction
-- Màn xem trước hiện SQL đã điền giá trị cho dễ đọc; khi chạy thật vẫn dùng tham số
+- Không có bước xem trước SQL. Sau khi có màn Query (Phase 5): copy SQL của các thay đổi đang chờ sang màn Query, với giá trị đã điền sẵn cho dễ đọc
 - Kết nối gắn tag `production` mặc định chỉ đọc, có nút cho phép sửa theo từng phiên
 
-Xong khi: mọi thay đổi đều qua bước xem trước SQL; commit lỗi không để lại dữ liệu nửa vời.
+Xong khi: lưu thay đổi chạy trong một transaction và báo đúng số thay đổi đã lưu; lưu lỗi không để lại dữ liệu nửa vời.
 
 ### Phase 5: SQL editor và xuất dữ liệu
 Mục tiêu: làm được việc hằng ngày mà không cần mở tool khác.

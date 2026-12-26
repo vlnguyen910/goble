@@ -53,12 +53,19 @@ type Querier interface {
 	Query(ctx context.Context, sql string, args ...any) (Rows, error)
 }
 
+type Tx interface {
+	Exec(ctx context.Context, sql string, args ...any) (int64, error)
+	Commit(ctx context.Context) error
+	Rollback(ctx context.Context) error
+}
+
 type Conn interface {
 	Pinger
 	SchemaReader
 	Querier
 	io.Closer
 	Dialect() Dialect
+	Begin(ctx context.Context) (Tx, error)
 }
 
 var ErrDriverNotRegistered = errors.New("driver not registered")

@@ -2,8 +2,8 @@ export * as ConnectionService from "../../bindings/github.com/vlnguyen910/goble/
 export * as DatabaseService from "../../bindings/github.com/vlnguyen910/goble/internal/app/databaseservice";
 export type { SavedConn } from "../../bindings/github.com/vlnguyen910/goble/internal/storage/models";
 export type { ConnForm, QueryResult, TablePage } from "../../bindings/github.com/vlnguyen910/goble/internal/app/models";
-export type { Browse, Column, Filter, ForeignKey, Sort, Table } from "../../bindings/github.com/vlnguyen910/goble/internal/db/models";
-export { Op } from "../../bindings/github.com/vlnguyen910/goble/internal/db/models";
+export type { Browse, Change, Column, Filter, ForeignKey, Sort, Table } from "../../bindings/github.com/vlnguyen910/goble/internal/db/models";
+export { ChangeKind, Op } from "../../bindings/github.com/vlnguyen910/goble/internal/db/models";
 
 export type Binary = { kind: "binary"; size: number };
 export type Cell = string | Binary | null;

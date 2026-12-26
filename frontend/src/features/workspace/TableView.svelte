@@ -4,22 +4,114 @@
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Search from "@lucide/svelte/icons/search";
+  import { tick } from "svelte";
   import { isBinary, Op } from "$lib/api";
   import { Button } from "$lib/components/ui/button";
   import * as Select from "$lib/components/ui/select";
-  import { fkKey, pageSize, rowValues, type TableTab } from "$lib/state/workspace.svelte";
+  import { fkKey, pageSize, rowKey, rowValues, workspace, type TableTab } from "$lib/state/workspace.svelte";
   import FkLink from "./FkLink.svelte";
   import { formatCell, isNumeric, ops } from "./grid";
 
   let { tab }: { tab: TableTab } = $props();
 
   const columns = $derived(tab.data?.columns ?? []);
-  const rows = $derived(tab.data?.rows ?? []);
+  const rows = $derived((tab.data?.rows ?? []).map((r) => r ?? []));
   const fks = $derived(tab.data?.foreign_keys ?? []);
   const fkColumns = $derived(new Set(fks.flatMap((fk) => fk.columns ?? [])));
   const fkIndex = (column: string) => fks.findIndex((fk) => fk.columns?.includes(column));
   const needsValue = $derived(tab.draft.op !== Op.OpNull && tab.draft.op !== Op.OpNotNull);
   const total = $derived(tab.data?.total ?? 0);
+
+  const production = $derived(workspace.session?.env === "production");
+  const readOnly = $derived(workspace.readOnly || !tab.hasKey);
+
+  type Pos = { row: number; col: number };
+  let cursor = $state<Pos | null>(null);
+  let editing = $state<(Pos & { value: string; initial: string }) | null>(null);
+  let grid: HTMLTableElement | undefined = $state();
+
+  $effect(() => {
+    void tab.data;
+    cursor = null;
+    editing = null;
+  });
+
+  const canEdit = (row: unknown[], col: number) => !readOnly && !isBinary(row[col]) && rowKey(columns, row) !== null;
+
+  function shown(row: unknown[], col: number): { value: unknown; changed: boolean } {
+    const values = tab.pendingFor(row)?.values;
+    const name = columns[col].name;
+    return values && name in values ? { value: values[name], changed: true } : { value: row[col], changed: false };
+  }
+
+  async function focusCell({ row, col }: Pos) {
+    await tick();
+    grid?.querySelector<HTMLElement>(`[data-cell="${row}:${col}"]`)?.focus();
+  }
+
+  function moveTo(row: number, col: number) {
+    if (!rows.length || !columns.length) return;
+    cursor = { row: Math.max(0, Math.min(rows.length - 1, row)), col: Math.max(0, Math.min(columns.length - 1, col)) };
+    focusCell(cursor);
+  }
+
+  function startEdit(row: number, col: number) {
+    cursor = { row, col };
+    if (!canEdit(rows[row], col)) return;
+    const { value } = shown(rows[row], col);
+    const text = value === null || value === undefined ? "" : String(value);
+    editing = { row, col, value: text, initial: text };
+  }
+
+  function finishEdit(value: string | null | undefined, then: "stay" | "leave" | Pos = "stay") {
+    if (!editing) return;
+    const { row, col, initial } = editing;
+    editing = null;
+    if (value !== undefined && value !== initial) tab.setCell(rows[row], col, value);
+    if (typeof then === "object" && then.col >= 0 && then.col < columns.length) startEdit(then.row, then.col);
+    else if (then !== "leave") focusCell({ row, col });
+  }
+
+  function onEditorKey(e: KeyboardEvent) {
+    if (!editing) return;
+    e.stopPropagation();
+    if (e.key === "Enter") {
+      e.preventDefault();
+      finishEdit(editing.value);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      finishEdit(undefined);
+    } else if (e.key === "Tab") {
+      e.preventDefault();
+      finishEdit(editing.value, { row: editing.row, col: editing.col + (e.shiftKey ? -1 : 1) });
+    }
+  }
+
+  function onGridKey(e: KeyboardEvent) {
+    if (!cursor || editing || !(e.target as HTMLElement).dataset.cell) return;
+    const { row, col } = cursor;
+    const moves: Record<string, [number, number]> = {
+      ArrowUp: [row - 1, col],
+      ArrowDown: [row + 1, col],
+      ArrowLeft: [row, col - 1],
+      ArrowRight: [row, col + 1],
+    };
+    if (e.key in moves) {
+      e.preventDefault();
+      moveTo(...moves[e.key]);
+    } else if (e.key === "Enter" || e.key === "F2") {
+      e.preventDefault();
+      startEdit(row, col);
+    }
+  }
+
+  function focusEditor(node: HTMLInputElement) {
+    node.focus();
+    node.select();
+  }
+
+  const cursorRow = $derived(cursor ? rows[cursor.row] : null);
+  const cursorDeleted = $derived(cursorRow ? (tab.pendingFor(cursorRow)?.deleted ?? false) : false);
 
   const control = "bg-card dark:bg-card h-8 font-mono text-xs data-[size=default]:h-8";
 </script>
@@ -90,7 +182,12 @@
   {#if tab.error}
     <p role="alert" class="text-destructive p-4 text-xs">{tab.error}</p>
   {:else if tab.data}
-    <table class="w-max min-w-full border-separate border-spacing-0 font-mono text-xs">
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <table
+      bind:this={grid}
+      class="w-max min-w-full border-separate border-spacing-0 font-mono text-xs"
+      onkeydown={onGridKey}
+    >
       <thead class="sticky top-0 z-10">
         <tr>
           <th scope="col" class="bg-card border-input border-border w-12 border-r border-b px-2.5 py-[7px]"></th>
@@ -128,21 +225,57 @@
       </thead>
       <tbody>
         {#each rows as row, i (i)}
+          {const deleted = $derived(tab.pendingFor(row)?.deleted ?? false)}
           <tr class="group">
-            <td class="text-faint group-hover:bg-hover border-border h-[38px] border-r border-b px-2.5 text-right">
+            <td
+              class="border-border h-[38px] border-r border-b px-2.5 text-right
+                {deleted ? 'bg-destructive/10 text-destructive line-through' : 'text-faint group-hover:bg-hover'}"
+            >
               {tab.page * pageSize + i + 1}
             </td>
             {#each columns as column, c (column.name)}
-              {const cell = $derived(row?.[c])}
+              {const view = $derived(shown(row, c))}
+              {const cell = $derived(view.value)}
               {const empty = $derived(cell === null || cell === undefined)}
-              {const fi = $derived(empty ? -1 : fkIndex(column.name))}
+              {const fi = $derived(empty || view.changed ? -1 : fkIndex(column.name))}
               {const values = $derived(fi >= 0 ? rowValues(columns, row) : {})}
+              {const isEditing = $derived(editing?.row === i && editing?.col === c)}
               <td
-                class="group-hover:bg-hover border-border h-[38px] max-w-80 border-r border-b px-2.5
-                  {empty || isBinary(cell) ? 'text-faint italic' : fkColumns.has(column.name) ? 'text-fk' : isNumeric(column.type) ? 'text-warning text-right' : 'text-foreground'}"
+                data-cell="{i}:{c}"
+                tabindex={cursor?.row === i && cursor?.col === c ? 0 : -1}
+                class="border-border focus:outline-ring h-[38px] max-w-80 border-r border-b px-2.5 focus:-outline-offset-2 focus:outline-2
+                  {isEditing ? 'px-1' : ''}
+                  {deleted
+                  ? 'bg-destructive/10 text-destructive line-through'
+                  : view.changed
+                    ? `bg-pending text-warning outline-warning outline-1 -outline-offset-1 ${empty ? 'italic' : isNumeric(column.type) ? 'text-right' : ''}`
+                    : `group-hover:bg-hover ${empty || isBinary(cell) ? 'text-faint italic' : fkColumns.has(column.name) ? 'text-fk' : isNumeric(column.type) ? 'text-warning text-right' : 'text-foreground'}`}"
                 title={empty ? undefined : formatCell(cell)}
+                onclick={() => (cursor = { row: i, col: c })}
+                ondblclick={() => startEdit(i, c)}
               >
-                {#if fi >= 0 && fkKey(fks[fi], values)}
+                {#if isEditing && editing}
+                  <div class="flex items-center gap-1">
+                    <input
+                      aria-label="Giá trị mới của {column.name}"
+                      autocomplete="off"
+                      spellcheck={false}
+                      class="bg-background ring-ring text-foreground min-w-24 flex-1 rounded-sm px-1.5 py-1 font-mono text-xs ring-1 outline-none"
+                      bind:value={editing.value}
+                      {@attach focusEditor}
+                      onkeydown={onEditorKey}
+                      onblur={() => editing?.row === i && editing.col === c && finishEdit(editing.value, "leave")}
+                    />
+                    {#if column.nullable}
+                      <button
+                        type="button"
+                        class="text-faint hover:text-foreground border-input rounded-sm border px-1 text-[10px]"
+                        onmousedown={(e) => e.preventDefault()}
+                        onclick={() => finishEdit(null)}>NULL</button
+                      >
+                    {/if}
+                  </div>
+                {:else if fi >= 0 && fkKey(fks[fi], values)}
                   <div class="flex">
                     <FkLink
                       label={formatCell(cell)}
@@ -171,6 +304,42 @@
 </div>
 
 <div class="border-input bg-card flex flex-none flex-wrap items-center gap-3 border-t px-3 py-2">
+  {#if production && workspace.readOnly}
+    <span class="border-warning text-warning rounded-full border px-2 py-0.5 text-[11px]">Production · chỉ đọc</span>
+    <Button variant="outline" class="h-[30px] px-3 text-xs" onclick={() => (workspace.writable = true)}>
+      Cho phép sửa
+    </Button>
+  {:else if production}
+    <span class="border-warning text-warning rounded-full border px-2 py-0.5 text-[11px]">
+      Production · đang cho phép sửa
+    </span>
+  {/if}
+  {#if tab.data && !tab.hasKey}
+    <span class="text-muted-foreground text-xs">Bảng không có khoá chính nên chỉ đọc.</span>
+  {:else if !readOnly}
+    <Button
+      variant="outline"
+      class="h-[30px] px-3 text-xs"
+      disabled={!cursorRow || !rowKey(columns, cursorRow)}
+      onclick={() => cursorRow && tab.toggleDelete(cursorRow)}
+    >
+      {cursorDeleted ? "Bỏ xoá dòng" : "Xoá dòng"}
+    </Button>
+  {/if}
+  {#if tab.changeCount}
+    <span class="text-warning text-xs">{tab.changeCount} thay đổi chưa lưu</span>
+    <Button variant="outline" class="h-[30px] px-3 text-xs" onclick={() => tab.discardChanges()}>Huỷ tất cả</Button>
+    <Button class="h-[30px] px-3 text-xs font-semibold" disabled={tab.saving} onclick={() => tab.saveChanges()}>
+      {tab.saving ? "Đang lưu…" : "Lưu"}
+    </Button>
+    {#if tab.saveError}
+      <span role="alert" class="text-destructive max-w-xl truncate text-xs" title={tab.saveError}>
+        Không lưu được: {tab.saveError}
+      </span>
+    {/if}
+  {:else if tab.notice}
+    <span class="text-success text-xs">{tab.notice}</span>
+  {/if}
   {#if tab.loading && tab.data}
     <span class="text-muted-foreground text-xs">Đang tải…</span>
   {/if}

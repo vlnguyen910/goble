@@ -30,6 +30,7 @@
   --peach: #fab387;
   --hover: #262637;
   --link-surface: #25293c;
+  --pending-surface: #3a3038;
 
   --radius: 0.5rem;
 }
@@ -71,6 +72,7 @@
   --color-fk-surface: var(--link-surface);
   --color-key: var(--yellow);
   --color-warning: var(--peach);
+  --color-pending: var(--pending-surface);
 }
 
 @layer base {

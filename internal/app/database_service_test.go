@@ -270,3 +270,97 @@ func TestFindRowByKey(t *testing.T) {
 		t.Errorf("unknown key column: got %v", err)
 	}
 }
+
+func strp(s string) *string { return &s }
+
+func TestPreviewChanges(t *testing.T) {
+	e := newEnv(t)
+	id := e.seed(t)
+
+	got, err := e.dbs.PreviewChanges(context.Background(), id, "main", "users", []db.Change{
+		{Kind: db.ChangeUpdate, Key: map[string]string{"id": "1"}, Values: map[string]*string{"name": strp("anh")}},
+		{Kind: db.ChangeDelete, Key: map[string]string{"id": "2"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		`UPDATE "main"."users" SET "name" = 'anh' WHERE "id" = 1;`,
+		`DELETE FROM "main"."users" WHERE "id" = 2;`,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("PreviewChanges =\n%q\nwant\n%q", got, want)
+	}
+}
+
+func TestApplyChanges(t *testing.T) {
+	e := newEnv(t)
+	id := e.seed(t)
+	ctx := context.Background()
+
+	n, err := e.dbs.ApplyChanges(ctx, id, "main", "users", []db.Change{
+		{Kind: db.ChangeUpdate, Key: map[string]string{"id": "1"}, Values: map[string]*string{"name": strp("anh")}},
+		{Kind: db.ChangeUpdate, Key: map[string]string{"id": "3"}, Values: map[string]*string{"avatar": nil}},
+		{Kind: db.ChangeDelete, Key: map[string]string{"id": "2"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 3 {
+		t.Errorf("ApplyChanges affected %d rows, want 3", n)
+	}
+	res, err := e.dbs.RunQuery(ctx, id, "SELECT name FROM users ORDER BY id", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, r := range res.Rows {
+		got = append(got, r[0].(string))
+	}
+	if want := []string{"anh", "chi", "dung", "em"}; !slices.Equal(got, want) {
+		t.Errorf("names = %v, want %v", got, want)
+	}
+}
+
+func TestApplyChangesRollsBackOnFailure(t *testing.T) {
+	e := newEnv(t)
+	id := e.seed(t)
+	ctx := context.Background()
+
+	tests := []struct {
+		name string
+		last db.Change
+		is   error
+	}{
+		{"missing row", db.Change{Kind: db.ChangeDelete, Key: map[string]string{"id": "99"}}, app.ErrRowNotMatched},
+		{"constraint", db.Change{Kind: db.ChangeUpdate, Key: map[string]string{"id": "2"}, Values: map[string]*string{"name": nil}}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := e.dbs.ApplyChanges(ctx, id, "main", "users", []db.Change{
+				{Kind: db.ChangeUpdate, Key: map[string]string{"id": "1"}, Values: map[string]*string{"name": strp("changed")}},
+				tt.last,
+			})
+			if err == nil {
+				t.Fatal("expected an error")
+			}
+			if tt.is != nil && !errors.Is(err, tt.is) {
+				t.Errorf("err = %v, want %v", err, tt.is)
+			}
+			page, err := e.dbs.FindRowByKey(ctx, id, "main", "users", map[string]string{"id": "1"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if page.Rows[0][1] != "an" {
+				t.Errorf("first change was not rolled back: name = %v", page.Rows[0][1])
+			}
+		})
+	}
+
+	if _, err := e.dbs.ApplyChanges(ctx, id, "main", "users", nil); err == nil {
+		t.Error("ApplyChanges without changes should fail")
+	}
+	if _, err := e.dbs.ApplyChanges(ctx, id, "main", "nope", []db.Change{{Kind: db.ChangeDelete, Key: map[string]string{"id": "1"}}}); !errors.Is(err, app.ErrTableNotFound) {
+		t.Errorf("unknown table: got %v", err)
+	}
+}
