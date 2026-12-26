@@ -5,7 +5,7 @@ import {
   type Column,
   type Filter,
   type ForeignKey,
-  type Page,
+  type TablePage,
   type Sort,
   type Table,
 } from "$lib/api";
@@ -18,7 +18,7 @@ export type RefStep = {
   schema: string;
   table: string;
   key: Record<string, string>;
-  page: Page | null;
+  page: TablePage | null;
   error: string;
 };
 
@@ -54,7 +54,7 @@ export class TableTab {
   filters: Filter[] = $state([]);
   sort: Sort | null = $state(null);
   page = $state(0);
-  data: Page | null = $state(null);
+  data: TablePage | null = $state(null);
   loading = $state(false);
   error = $state("");
   trail: RefStep[] = $state([]);
@@ -62,7 +62,7 @@ export class TableTab {
 
   pages = $derived(Math.max(1, Math.ceil((this.data?.total ?? 0) / pageSize)));
 
-  #request: ReturnType<typeof DatabaseService.Browse> | null = null;
+  #request: ReturnType<typeof DatabaseService.FetchTablePage> | null = null;
 
   constructor(connId: string, schema: string, table: string) {
     this.connId = connId;
@@ -73,7 +73,7 @@ export class TableTab {
 
   async load() {
     this.#request?.cancel();
-    const request = DatabaseService.Browse(this.connId, {
+    const request = DatabaseService.FetchTablePage(this.connId, {
       schema: this.schema,
       table: this.table,
       filters: this.filters,
@@ -141,7 +141,7 @@ export class TableTab {
 
   async #loadStep(step: RefStep) {
     try {
-      step.page = await DatabaseService.Row(this.connId, step.schema, step.table, step.key);
+      step.page = await DatabaseService.FindRowByKey(this.connId, step.schema, step.table, step.key);
     } catch (err) {
       step.error = errorMessage(err);
     }
@@ -182,7 +182,7 @@ class Workspace {
     this.search = "";
     this.error = "";
     try {
-      const names = (await DatabaseService.Schemas(session.id)) ?? [];
+      const names = (await DatabaseService.ListSchemas(session.id)) ?? [];
       this.schemas = names.map((name) => ({ name, open: false, tables: null, error: "" }));
     } catch (err) {
       this.error = errorMessage(err);
@@ -201,7 +201,7 @@ class Workspace {
   async loadTables(schema: SchemaNode) {
     if (schema.tables || !this.session) return;
     try {
-      schema.tables = (await DatabaseService.Tables(this.session.id, schema.name)) ?? [];
+      schema.tables = (await DatabaseService.ListTables(this.session.id, schema.name)) ?? [];
       schema.error = "";
     } catch (err) {
       schema.error = errorMessage(err);

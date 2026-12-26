@@ -19,19 +19,19 @@ func (e *env) seed(t *testing.T) string {
 		"CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, avatar BLOB)",
 		"INSERT INTO users (id, name, avatar) VALUES (1, 'an', x'0102'), (2, 'binh', NULL), (3, 'chi', NULL), (4, 'dung', NULL), (5, 'em', NULL)",
 	} {
-		if _, err := e.dbs.Query(ctx, c.ID, q, 0); err != nil {
+		if _, err := e.dbs.RunQuery(ctx, c.ID, q, 0); err != nil {
 			t.Fatalf("seed %q: %v", q, err)
 		}
 	}
 	return c.ID
 }
 
-func TestSchemasAndTables(t *testing.T) {
+func TestListSchemasAndTables(t *testing.T) {
 	e := newEnv(t)
 	id := e.seed(t)
 	ctx := context.Background()
 
-	schemas, err := e.dbs.Schemas(ctx, id)
+	schemas, err := e.dbs.ListSchemas(ctx, id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func TestSchemasAndTables(t *testing.T) {
 		t.Errorf("Schemas = %v, want it to contain main", schemas)
 	}
 
-	tables, err := e.dbs.Tables(ctx, id, "main")
+	tables, err := e.dbs.ListTables(ctx, id, "main")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,11 +48,11 @@ func TestSchemasAndTables(t *testing.T) {
 	}
 }
 
-func TestColumns(t *testing.T) {
+func TestListColumns(t *testing.T) {
 	e := newEnv(t)
 	id := e.seed(t)
 
-	cols, err := e.dbs.Columns(context.Background(), id, "main", "users")
+	cols, err := e.dbs.ListColumns(context.Background(), id, "main", "users")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestColumns(t *testing.T) {
 	}
 }
 
-func TestQueryLimit(t *testing.T) {
+func TestRunQueryLimit(t *testing.T) {
 	e := newEnv(t)
 	id := e.seed(t)
 	ctx := context.Background()
@@ -85,7 +85,7 @@ func TestQueryLimit(t *testing.T) {
 		{limit: -1, rows: 5, truncated: false},
 	}
 	for _, tt := range tests {
-		res, err := e.dbs.Query(ctx, id, "SELECT id FROM users ORDER BY id", tt.limit)
+		res, err := e.dbs.RunQuery(ctx, id, "SELECT id FROM users ORDER BY id", tt.limit)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -96,11 +96,11 @@ func TestQueryLimit(t *testing.T) {
 	}
 }
 
-func TestQueryCells(t *testing.T) {
+func TestRunQueryCells(t *testing.T) {
 	e := newEnv(t)
 	id := e.seed(t)
 
-	res, err := e.dbs.Query(context.Background(), id, "SELECT id, name, avatar FROM users WHERE id <= 2 ORDER BY id", 0)
+	res, err := e.dbs.RunQuery(context.Background(), id, "SELECT id, name, avatar FROM users WHERE id <= 2 ORDER BY id", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,11 +117,11 @@ func TestQueryCells(t *testing.T) {
 	}
 }
 
-func TestQueryEmptyResultIsNotNil(t *testing.T) {
+func TestRunQueryEmptyResultIsNotNil(t *testing.T) {
 	e := newEnv(t)
 	id := e.seed(t)
 
-	res, err := e.dbs.Query(context.Background(), id, "SELECT id FROM users WHERE id > 100", 0)
+	res, err := e.dbs.RunQuery(context.Background(), id, "SELECT id FROM users WHERE id > 100", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,25 +130,25 @@ func TestQueryEmptyResultIsNotNil(t *testing.T) {
 	}
 }
 
-func TestQueryErrors(t *testing.T) {
+func TestRunQueryErrors(t *testing.T) {
 	e := newEnv(t)
 	id := e.seed(t)
 	ctx := context.Background()
 
-	if _, err := e.dbs.Query(ctx, id, "SELECT * FROM nope", 0); err == nil {
+	if _, err := e.dbs.RunQuery(ctx, id, "SELECT * FROM nope", 0); err == nil {
 		t.Error("expected error for invalid SQL")
 	}
-	if _, err := e.dbs.Query(ctx, "missing", "SELECT 1", 0); err == nil {
+	if _, err := e.dbs.RunQuery(ctx, "missing", "SELECT 1", 0); err == nil {
 		t.Error("expected error for unknown connection")
 	}
 }
 
-func TestBrowse(t *testing.T) {
+func TestFetchTablePage(t *testing.T) {
 	e := newEnv(t)
 	id := e.seed(t)
 	ctx := context.Background()
 
-	page, err := e.dbs.Browse(ctx, id, db.Browse{Schema: "main", Table: "users", Limit: 2, Offset: 2})
+	page, err := e.dbs.FetchTablePage(ctx, id, db.Browse{Schema: "main", Table: "users", Limit: 2, Offset: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +165,7 @@ func TestBrowse(t *testing.T) {
 		t.Error("ForeignKeys should be an empty slice, not nil")
 	}
 
-	page, err = e.dbs.Browse(ctx, id, db.Browse{
+	page, err = e.dbs.FetchTablePage(ctx, id, db.Browse{
 		Schema: "main", Table: "users",
 		Filters: []db.Filter{{Column: "name", Op: db.OpContains, Value: "N"}},
 		Sort:    &db.Sort{Column: "name", Desc: true},
@@ -178,15 +178,15 @@ func TestBrowse(t *testing.T) {
 	}
 }
 
-func TestBrowseForeignKeys(t *testing.T) {
+func TestFetchTablePageForeignKeys(t *testing.T) {
 	e := newEnv(t)
 	id := e.seed(t)
 	ctx := context.Background()
-	if _, err := e.dbs.Query(ctx, id, "CREATE TABLE posts (id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id))", 0); err != nil {
+	if _, err := e.dbs.RunQuery(ctx, id, "CREATE TABLE posts (id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id))", 0); err != nil {
 		t.Fatal(err)
 	}
 
-	page, err := e.dbs.Browse(ctx, id, db.Browse{Schema: "main", Table: "posts"})
+	page, err := e.dbs.FetchTablePage(ctx, id, db.Browse{Schema: "main", Table: "posts"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,15 +198,15 @@ func TestBrowseForeignKeys(t *testing.T) {
 	}
 }
 
-func TestBrowseErrors(t *testing.T) {
+func TestFetchTablePageErrors(t *testing.T) {
 	e := newEnv(t)
 	id := e.seed(t)
 	ctx := context.Background()
 
-	if _, err := e.dbs.Browse(ctx, id, db.Browse{Schema: "main", Table: "nope"}); !errors.Is(err, app.ErrTableNotFound) {
+	if _, err := e.dbs.FetchTablePage(ctx, id, db.Browse{Schema: "main", Table: "nope"}); !errors.Is(err, app.ErrTableNotFound) {
 		t.Errorf("unknown table: got %v, want ErrTableNotFound", err)
 	}
-	_, err := e.dbs.Browse(ctx, id, db.Browse{Schema: "main", Table: "users", Sort: &db.Sort{Column: "nope"}})
+	_, err := e.dbs.FetchTablePage(ctx, id, db.Browse{Schema: "main", Table: "users", Sort: &db.Sort{Column: "nope"}})
 	if !errors.Is(err, db.ErrUnknownColumn) {
 		t.Errorf("unknown column: got %v, want ErrUnknownColumn", err)
 	}
@@ -227,19 +227,19 @@ func (e *env) seedAccounts(t *testing.T) string {
 		"CREATE TABLE accounts (tenant INTEGER, id INTEGER, PRIMARY KEY (tenant, id))",
 		"INSERT INTO accounts VALUES (1, 1), (2, 1)",
 	} {
-		if _, err := e.dbs.Query(context.Background(), id, q, 0); err != nil {
+		if _, err := e.dbs.RunQuery(context.Background(), id, q, 0); err != nil {
 			t.Fatalf("seed %q: %v", q, err)
 		}
 	}
 	return id
 }
 
-func TestRow(t *testing.T) {
+func TestFindRowByKey(t *testing.T) {
 	e := newEnv(t)
 	id := e.seedAccounts(t)
 	ctx := context.Background()
 
-	page, err := e.dbs.Row(ctx, id, "main", "users", map[string]string{"id": "2"})
+	page, err := e.dbs.FindRowByKey(ctx, id, "main", "users", map[string]string{"id": "2"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +247,7 @@ func TestRow(t *testing.T) {
 		t.Errorf("Row(users 2) = %v", page.Rows)
 	}
 
-	page, err = e.dbs.Row(ctx, id, "main", "accounts", map[string]string{"tenant": "2", "id": "1"})
+	page, err = e.dbs.FindRowByKey(ctx, id, "main", "accounts", map[string]string{"tenant": "2", "id": "1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +255,7 @@ func TestRow(t *testing.T) {
 		t.Errorf("Row(accounts 2,1) = %v", page.Rows)
 	}
 
-	page, err = e.dbs.Row(ctx, id, "main", "users", map[string]string{"id": "99"})
+	page, err = e.dbs.FindRowByKey(ctx, id, "main", "users", map[string]string{"id": "99"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,10 +263,10 @@ func TestRow(t *testing.T) {
 		t.Errorf("missing row: got %v", page.Rows)
 	}
 
-	if _, err := e.dbs.Row(ctx, id, "main", "users", nil); err == nil {
+	if _, err := e.dbs.FindRowByKey(ctx, id, "main", "users", nil); err == nil {
 		t.Error("Row without a key should fail")
 	}
-	if _, err := e.dbs.Row(ctx, id, "main", "users", map[string]string{"nope": "1"}); !errors.Is(err, db.ErrUnknownColumn) {
+	if _, err := e.dbs.FindRowByKey(ctx, id, "main", "users", map[string]string{"nope": "1"}); !errors.Is(err, db.ErrUnknownColumn) {
 		t.Errorf("unknown key column: got %v", err)
 	}
 }
