@@ -1,4 +1,4 @@
-package keychain_test
+package secrets_test
 
 import (
 	"errors"
@@ -6,13 +6,13 @@ import (
 
 	"github.com/zalando/go-keyring"
 
-	"github.com/vlnguyen910/goble/internal/keychain"
+	"github.com/vlnguyen910/goble/internal/secrets"
 )
 
-func contract(t *testing.T, s keychain.SecretStore) {
+func contract(t *testing.T, s secrets.Store) {
 	t.Helper()
 
-	if _, err := s.Get("missing"); !errors.Is(err, keychain.ErrNotFound) {
+	if _, err := s.Get("missing"); !errors.Is(err, secrets.ErrNotFound) {
 		t.Errorf("Get missing: got %v, want ErrNotFound", err)
 	}
 
@@ -33,7 +33,7 @@ func contract(t *testing.T, s keychain.SecretStore) {
 	if err := s.Delete("a"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Get("a"); !errors.Is(err, keychain.ErrNotFound) {
+	if _, err := s.Get("a"); !errors.Is(err, secrets.ErrNotFound) {
 		t.Errorf("Get after Delete: got %v, want ErrNotFound", err)
 	}
 
@@ -43,12 +43,12 @@ func contract(t *testing.T, s keychain.SecretStore) {
 }
 
 func TestMemory(t *testing.T) {
-	contract(t, keychain.NewMemory())
+	contract(t, secrets.NewMemory())
 }
 
-func TestSystem(t *testing.T) {
+func TestOSKeyring(t *testing.T) {
 	keyring.MockInit()
-	s := keychain.NewSystem()
+	s := secrets.NewOSKeyring()
 	contract(t, s)
 
 	if err := s.Set("conn-1", "secret"); err != nil {

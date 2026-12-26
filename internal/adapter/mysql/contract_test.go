@@ -12,10 +12,10 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	tcmysql "github.com/testcontainers/testcontainers-go/modules/mysql"
 
+	"github.com/vlnguyen910/goble/internal/adapter/adaptertest"
+	"github.com/vlnguyen910/goble/internal/adapter/mysql"
 	"github.com/vlnguyen910/goble/internal/connstr"
 	"github.com/vlnguyen910/goble/internal/db"
-	"github.com/vlnguyen910/goble/internal/db/dbtest"
-	"github.com/vlnguyen910/goble/internal/db/mysql"
 )
 
 var testCfg connstr.ConnConfig
@@ -68,7 +68,7 @@ func TestContract(t *testing.T) {
 	}
 	defer conn.Close()
 
-	dbtest.Run(t, conn, "goble")
+	adaptertest.Run(t, conn, "goble")
 }
 
 func TestRegistered(t *testing.T) {

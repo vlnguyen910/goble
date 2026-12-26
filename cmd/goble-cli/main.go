@@ -9,10 +9,10 @@ import (
 	"path/filepath"
 
 	"github.com/vlnguyen910/goble/internal/cli"
-	_ "github.com/vlnguyen910/goble/internal/db/mysql"
-	_ "github.com/vlnguyen910/goble/internal/db/postgres"
-	_ "github.com/vlnguyen910/goble/internal/db/sqlite"
-	"github.com/vlnguyen910/goble/internal/keychain"
+	_ "github.com/vlnguyen910/goble/internal/adapter/mysql"
+	_ "github.com/vlnguyen910/goble/internal/adapter/postgres"
+	_ "github.com/vlnguyen910/goble/internal/adapter/sqlite"
+	"github.com/vlnguyen910/goble/internal/secrets"
 	"github.com/vlnguyen910/goble/internal/storage"
 )
 
@@ -37,7 +37,7 @@ func run(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("find config dir: %w", err)
 	}
-	secrets, err := keychain.Detect(filepath.Join(dir, appName, "secrets.enc"), keychain.MachineIDPath)
+	secrets, err := secrets.Detect(filepath.Join(dir, appName, "secrets.enc"), secrets.MachineIDPath)
 	if err != nil {
 		return err
 	}

@@ -1,4 +1,4 @@
-package keychain
+package secrets
 
 import (
 	"bytes"
@@ -24,9 +24,9 @@ const (
 
 var ErrUnreadable = errors.New("saved passwords cannot be decrypted on this machine")
 
-var _ SecretStore = (*File)(nil)
+var _ Store = (*EncryptedFile)(nil)
 
-type File struct {
+type EncryptedFile struct {
 	path string
 	salt []byte
 	key  []byte
@@ -40,14 +40,14 @@ type fileData struct {
 	Data  []byte `json:"data"`
 }
 
-func NewFile(path, machineIDPath string) (*File, error) {
+func NewEncryptedFile(path, machineIDPath string) (*EncryptedFile, error) {
 	raw, err := os.ReadFile(machineIDPath)
 	if err != nil {
-		return nil, fmt.Errorf("keychain file: read machine id: %w", err)
+		return nil, fmt.Errorf("encrypted file: read machine id: %w", err)
 	}
 	machineID := bytes.TrimSpace(raw)
 	if len(machineID) == 0 {
-		return nil, fmt.Errorf("keychain file: machine id %s is empty", machineIDPath)
+		return nil, fmt.Errorf("encrypted file: machine id %s is empty", machineIDPath)
 	}
 
 	fd, err := readFileData(path)
@@ -62,12 +62,12 @@ func NewFile(path, machineIDPath string) (*File, error) {
 
 	key, err := hkdf.Key(sha256.New, machineID, salt, keyInfo, 32)
 	if err != nil {
-		return nil, fmt.Errorf("keychain file: derive key: %w", err)
+		return nil, fmt.Errorf("encrypted file: derive key: %w", err)
 	}
-	return &File{path: path, salt: salt, key: key}, nil
+	return &EncryptedFile{path: path, salt: salt, key: key}, nil
 }
 
-func (f *File) Get(id string) (string, error) {
+func (f *EncryptedFile) Get(id string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -82,7 +82,7 @@ func (f *File) Get(id string) (string, error) {
 	return secret, nil
 }
 
-func (f *File) Set(id, secret string) error {
+func (f *EncryptedFile) Set(id, secret string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -94,7 +94,7 @@ func (f *File) Set(id, secret string) error {
 	return f.save(secrets)
 }
 
-func (f *File) Delete(id string) error {
+func (f *EncryptedFile) Delete(id string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -109,7 +109,7 @@ func (f *File) Delete(id string) error {
 	return f.save(secrets)
 }
 
-func (f *File) loadForWrite() (map[string]string, error) {
+func (f *EncryptedFile) loadForWrite() (map[string]string, error) {
 	secrets, err := f.load()
 	if errors.Is(err, ErrUnreadable) {
 		return map[string]string{}, nil
@@ -117,7 +117,7 @@ func (f *File) loadForWrite() (map[string]string, error) {
 	return secrets, err
 }
 
-func (f *File) load() (map[string]string, error) {
+func (f *EncryptedFile) load() (map[string]string, error) {
 	fd, err := readFileData(f.path)
 	if err != nil {
 		return nil, err
@@ -145,10 +145,10 @@ func (f *File) load() (map[string]string, error) {
 	return secrets, nil
 }
 
-func (f *File) save(secrets map[string]string) error {
+func (f *EncryptedFile) save(secrets map[string]string) error {
 	plain, err := json.Marshal(secrets)
 	if err != nil {
-		return fmt.Errorf("keychain file: encode: %w", err)
+		return fmt.Errorf("encrypted file: encode: %w", err)
 	}
 	gcm, err := f.gcm()
 	if err != nil {
@@ -164,19 +164,19 @@ func (f *File) save(secrets map[string]string) error {
 		Data:  gcm.Seal(nil, nonce, plain, nil),
 	})
 	if err != nil {
-		return fmt.Errorf("keychain file: encode: %w", err)
+		return fmt.Errorf("encrypted file: encode: %w", err)
 	}
 	return writeAtomic(f.path, data)
 }
 
-func (f *File) gcm() (cipher.AEAD, error) {
+func (f *EncryptedFile) gcm() (cipher.AEAD, error) {
 	block, err := aes.NewCipher(f.key)
 	if err != nil {
-		return nil, fmt.Errorf("keychain file: %w", err)
+		return nil, fmt.Errorf("encrypted file: %w", err)
 	}
 	gcm, err := cipher.NewGCM(block)
 	if err != nil {
-		return nil, fmt.Errorf("keychain file: %w", err)
+		return nil, fmt.Errorf("encrypted file: %w", err)
 	}
 	return gcm, nil
 }
@@ -187,7 +187,7 @@ func readFileData(path string) (fileData, error) {
 		return fileData{}, nil
 	}
 	if err != nil {
-		return fileData{}, fmt.Errorf("keychain file: read %s: %w", path, err)
+		return fileData{}, fmt.Errorf("encrypted file: read %s: %w", path, err)
 	}
 	var fd fileData
 	if err := json.Unmarshal(raw, &fd); err != nil {
@@ -199,27 +199,27 @@ func readFileData(path string) (fileData, error) {
 func writeAtomic(path string, data []byte) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("keychain file: create %s: %w", dir, err)
+		return fmt.Errorf("encrypted file: create %s: %w", dir, err)
 	}
 	tmp, err := os.CreateTemp(dir, "secrets-*.tmp")
 	if err != nil {
-		return fmt.Errorf("keychain file: create temp file: %w", err)
+		return fmt.Errorf("encrypted file: create temp file: %w", err)
 	}
 	defer os.Remove(tmp.Name())
 
 	if _, err := tmp.Write(data); err != nil {
 		tmp.Close()
-		return fmt.Errorf("keychain file: write temp file: %w", err)
+		return fmt.Errorf("encrypted file: write temp file: %w", err)
 	}
 	if err := tmp.Sync(); err != nil {
 		tmp.Close()
-		return fmt.Errorf("keychain file: sync temp file: %w", err)
+		return fmt.Errorf("encrypted file: sync temp file: %w", err)
 	}
 	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("keychain file: close temp file: %w", err)
+		return fmt.Errorf("encrypted file: close temp file: %w", err)
 	}
 	if err := os.Rename(tmp.Name(), path); err != nil {
-		return fmt.Errorf("keychain file: replace %s: %w", path, err)
+		return fmt.Errorf("encrypted file: replace %s: %w", path, err)
 	}
 	return nil
 }

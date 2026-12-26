@@ -1,4 +1,4 @@
-package keychain_test
+package secrets_test
 
 import (
 	"errors"
@@ -11,7 +11,7 @@ import (
 
 	"github.com/zalando/go-keyring"
 
-	"github.com/vlnguyen910/goble/internal/keychain"
+	"github.com/vlnguyen910/goble/internal/secrets"
 )
 
 func writeMachineID(t *testing.T, dir, id string) string {
@@ -23,30 +23,30 @@ func writeMachineID(t *testing.T, dir, id string) string {
 	return path
 }
 
-func newFile(t *testing.T) (*keychain.File, string, string) {
+func newFile(t *testing.T) (*secrets.EncryptedFile, string, string) {
 	t.Helper()
 	dir := t.TempDir()
 	machineID := writeMachineID(t, dir, "4c1e8a0f2b7d4e9a8c3f6b1d2e5a7c90")
 	path := filepath.Join(dir, "goble", "secrets.enc")
-	f, err := keychain.NewFile(path, machineID)
+	f, err := secrets.NewEncryptedFile(path, machineID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return f, path, machineID
 }
 
-func TestFile(t *testing.T) {
+func TestEncryptedFile(t *testing.T) {
 	f, _, _ := newFile(t)
 	contract(t, f)
 }
 
-func TestFilePersistsAcrossInstances(t *testing.T) {
+func TestEncryptedFilePersistsAcrossInstances(t *testing.T) {
 	f, path, machineID := newFile(t)
 	if err := f.Set("conn-1", "hunter2"); err != nil {
 		t.Fatal(err)
 	}
 
-	reopened, err := keychain.NewFile(path, machineID)
+	reopened, err := secrets.NewEncryptedFile(path, machineID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestFilePersistsAcrossInstances(t *testing.T) {
 	}
 }
 
-func TestFileIsEncryptedAndPrivate(t *testing.T) {
+func TestEncryptedFileIsEncryptedAndPrivate(t *testing.T) {
 	f, path, _ := newFile(t)
 	if err := f.Set("conn-1", "hunter2"); err != nil {
 		t.Fatal(err)
@@ -78,18 +78,18 @@ func TestFileIsEncryptedAndPrivate(t *testing.T) {
 	}
 }
 
-func TestFileOtherMachineCannotRead(t *testing.T) {
+func TestEncryptedFileOtherMachineCannotRead(t *testing.T) {
 	f, path, _ := newFile(t)
 	if err := f.Set("conn-1", "hunter2"); err != nil {
 		t.Fatal(err)
 	}
 
 	other := writeMachineID(t, t.TempDir(), "99999999999999999999999999999999")
-	g, err := keychain.NewFile(path, other)
+	g, err := secrets.NewEncryptedFile(path, other)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := g.Get("conn-1"); !errors.Is(err, keychain.ErrUnreadable) {
+	if _, err := g.Get("conn-1"); !errors.Is(err, secrets.ErrUnreadable) {
 		t.Fatalf("Get = %v, want ErrUnreadable", err)
 	}
 
@@ -101,7 +101,7 @@ func TestFileOtherMachineCannotRead(t *testing.T) {
 	}
 }
 
-func TestFileTampered(t *testing.T) {
+func TestEncryptedFileTampered(t *testing.T) {
 	f, path, _ := newFile(t)
 	if err := f.Set("conn-1", "hunter2"); err != nil {
 		t.Fatal(err)
@@ -121,12 +121,12 @@ func TestFileTampered(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := f.Get("conn-1"); !errors.Is(err, keychain.ErrUnreadable) {
+	if _, err := f.Get("conn-1"); !errors.Is(err, secrets.ErrUnreadable) {
 		t.Errorf("Get = %v, want ErrUnreadable", err)
 	}
 }
 
-func TestFileCorruptJSON(t *testing.T) {
+func TestEncryptedFileCorruptJSON(t *testing.T) {
 	dir := t.TempDir()
 	machineID := writeMachineID(t, dir, "4c1e8a0f2b7d4e9a8c3f6b1d2e5a7c90")
 	path := filepath.Join(dir, "secrets.enc")
@@ -134,18 +134,18 @@ func TestFileCorruptJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	f, err := keychain.NewFile(path, machineID)
+	f, err := secrets.NewEncryptedFile(path, machineID)
 	if err != nil {
 		t.Fatalf("NewFile should not fail on a corrupt file, got %v", err)
 	}
-	if _, err := f.Get("a"); !errors.Is(err, keychain.ErrUnreadable) {
+	if _, err := f.Get("a"); !errors.Is(err, secrets.ErrUnreadable) {
 		t.Errorf("Get = %v, want ErrUnreadable", err)
 	}
 }
 
-func TestFileMissingMachineID(t *testing.T) {
+func TestEncryptedFileMissingMachineID(t *testing.T) {
 	dir := t.TempDir()
-	if _, err := keychain.NewFile(filepath.Join(dir, "secrets.enc"), filepath.Join(dir, "nope")); err == nil {
+	if _, err := secrets.NewEncryptedFile(filepath.Join(dir, "secrets.enc"), filepath.Join(dir, "nope")); err == nil {
 		t.Error("NewFile should fail without a machine id")
 	}
 
@@ -153,12 +153,12 @@ func TestFileMissingMachineID(t *testing.T) {
 	if err := os.WriteFile(empty, []byte("\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := keychain.NewFile(filepath.Join(dir, "secrets.enc"), empty); err == nil {
+	if _, err := secrets.NewEncryptedFile(filepath.Join(dir, "secrets.enc"), empty); err == nil {
 		t.Error("NewFile should fail with an empty machine id")
 	}
 }
 
-func TestFileConcurrentSet(t *testing.T) {
+func TestEncryptedFileConcurrentSet(t *testing.T) {
 	f, _, _ := newFile(t)
 
 	var wg sync.WaitGroup
@@ -184,32 +184,32 @@ func TestDetect(t *testing.T) {
 	path := filepath.Join(dir, "secrets.enc")
 
 	keyring.MockInit()
-	s, err := keychain.Detect(path, machineID)
+	s, err := secrets.Detect(path, machineID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := s.(keychain.System); !ok {
+	if _, ok := s.(secrets.OSKeyring); !ok {
 		t.Errorf("working keychain: got %T, want System", s)
 	}
 
 	keyring.MockInitWithError(errors.New("The name is not activatable"))
-	s, err = keychain.Detect(path, machineID)
+	s, err = secrets.Detect(path, machineID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Set("conn-1", "pw"); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := s.(*keychain.File); !ok {
+	if _, ok := s.(*secrets.EncryptedFile); !ok {
 		t.Errorf("no keychain: got %T, want *File", s)
 	}
 
 	keyring.MockInit()
-	s, err = keychain.Detect(path, machineID)
+	s, err = secrets.Detect(path, machineID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := s.(*keychain.File); !ok {
+	if _, ok := s.(*secrets.EncryptedFile); !ok {
 		t.Errorf("existing secrets file should win: got %T, want *File", s)
 	}
 }

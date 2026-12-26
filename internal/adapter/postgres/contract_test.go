@@ -13,10 +13,10 @@ import (
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/testcontainers/testcontainers-go/wait"
 
+	"github.com/vlnguyen910/goble/internal/adapter/adaptertest"
+	"github.com/vlnguyen910/goble/internal/adapter/postgres"
 	"github.com/vlnguyen910/goble/internal/connstr"
 	"github.com/vlnguyen910/goble/internal/db"
-	"github.com/vlnguyen910/goble/internal/db/dbtest"
-	"github.com/vlnguyen910/goble/internal/db/postgres"
 )
 
 var testCfg connstr.ConnConfig
@@ -71,7 +71,7 @@ func TestContract(t *testing.T) {
 	}
 	defer conn.Close()
 
-	dbtest.Run(t, conn, "public")
+	adaptertest.Run(t, conn, "public")
 }
 
 func TestRegistered(t *testing.T) {

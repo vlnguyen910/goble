@@ -10,17 +10,17 @@ import (
 	"testing"
 
 	"github.com/vlnguyen910/goble/internal/connstr"
-	"github.com/vlnguyen910/goble/internal/keychain"
+	"github.com/vlnguyen910/goble/internal/secrets"
 	"github.com/vlnguyen910/goble/internal/storage"
 )
 
 const password = "s3cret-pa55"
 
-func newStore(t *testing.T) (*storage.Store, string, *keychain.Memory) {
+func newStore(t *testing.T) (*storage.Store, string, *secrets.Memory) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "goble", "connections.json")
-	secrets := keychain.NewMemory()
-	return storage.New(path, secrets), path, secrets
+	mem := secrets.NewMemory()
+	return storage.New(path, mem), path, mem
 }
 
 func pgConn(name string) storage.SavedConn {
@@ -49,7 +49,7 @@ func TestListEmptyWhenFileMissing(t *testing.T) {
 }
 
 func TestSaveAssignsIDAndPersists(t *testing.T) {
-	s, path, secrets := newStore(t)
+	s, path, mem := newStore(t)
 
 	a, err := s.Save(pgConn("prod"), password)
 	if err != nil {
@@ -63,7 +63,7 @@ func TestSaveAssignsIDAndPersists(t *testing.T) {
 		t.Errorf("ids must be non-empty and unique: %q, %q", a.ID, b.ID)
 	}
 
-	reopened := storage.New(path, secrets)
+	reopened := storage.New(path, mem)
 	got, err := reopened.List()
 	if err != nil {
 		t.Fatal(err)
@@ -95,7 +95,7 @@ func TestSaveExistingIDUpdates(t *testing.T) {
 }
 
 func TestPasswordNeverWrittenToFile(t *testing.T) {
-	s, path, secrets := newStore(t)
+	s, path, mem := newStore(t)
 	saved, err := s.Save(pgConn("prod"), password)
 	if err != nil {
 		t.Fatal(err)
@@ -108,7 +108,7 @@ func TestPasswordNeverWrittenToFile(t *testing.T) {
 	if strings.Contains(string(raw), password) {
 		t.Errorf("password found in %s", path)
 	}
-	if got, err := secrets.Get(saved.ID); err != nil || got != password {
+	if got, err := mem.Get(saved.ID); err != nil || got != password {
 		t.Errorf("keychain Get = %q, %v; want the password", got, err)
 	}
 }
@@ -187,7 +187,7 @@ func TestConfigUnknownID(t *testing.T) {
 }
 
 func TestDeleteRemovesEntryAndSecret(t *testing.T) {
-	s, _, secrets := newStore(t)
+	s, _, mem := newStore(t)
 	saved, err := s.Save(pgConn("prod"), password)
 	if err != nil {
 		t.Fatal(err)
@@ -199,7 +199,7 @@ func TestDeleteRemovesEntryAndSecret(t *testing.T) {
 	if got, _ := s.List(); len(got) != 0 {
 		t.Errorf("entry still listed: %+v", got)
 	}
-	if _, err := secrets.Get(saved.ID); !errors.Is(err, keychain.ErrNotFound) {
+	if _, err := mem.Get(saved.ID); !errors.Is(err, secrets.ErrNotFound) {
 		t.Errorf("secret should be deleted, got %v", err)
 	}
 	if err := s.Delete(saved.ID); !errors.Is(err, storage.ErrNotFound) {
@@ -220,13 +220,13 @@ func TestListCorruptFile(t *testing.T) {
 	}
 }
 
-type failingSecrets struct{ keychain.SecretStore }
+type failingSecrets struct{ secrets.Store }
 
 func (failingSecrets) Set(id, secret string) error { return errors.New("keychain unavailable") }
 
 func TestSaveFailsWhenKeychainFails(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "connections.json")
-	s := storage.New(path, failingSecrets{keychain.NewMemory()})
+	s := storage.New(path, failingSecrets{secrets.NewMemory()})
 
 	if _, err := s.Save(pgConn("prod"), password); err == nil {
 		t.Fatal("expected error")
@@ -289,8 +289,8 @@ func TestConcurrentSaves(t *testing.T) {
 }
 
 func TestAskPasswordIsNotStored(t *testing.T) {
-	secrets := keychain.NewMemory()
-	s := storage.New(filepath.Join(t.TempDir(), "connections.json"), secrets)
+	mem := secrets.NewMemory()
+	s := storage.New(filepath.Join(t.TempDir(), "connections.json"), mem)
 
 	c, err := s.Save(storage.SavedConn{Name: "pg", Driver: "postgres", Host: "localhost"}, "hunter2")
 	if err != nil {
@@ -305,7 +305,7 @@ func TestAskPasswordIsNotStored(t *testing.T) {
 	if c.HasPassword {
 		t.Error("HasPassword is set on a connection that asks for its password")
 	}
-	if _, err := secrets.Get(c.ID); !errors.Is(err, keychain.ErrNotFound) {
+	if _, err := mem.Get(c.ID); !errors.Is(err, secrets.ErrNotFound) {
 		t.Errorf("secret still in keychain: err = %v", err)
 	}
 	if _, err := s.Config(c.ID); !errors.Is(err, storage.ErrPasswordRequired) {

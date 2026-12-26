@@ -5,10 +5,10 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/vlnguyen910/goble/internal/adapter/adaptertest"
+	"github.com/vlnguyen910/goble/internal/adapter/sqlite"
 	"github.com/vlnguyen910/goble/internal/connstr"
 	"github.com/vlnguyen910/goble/internal/db"
-	"github.com/vlnguyen910/goble/internal/db/dbtest"
-	"github.com/vlnguyen910/goble/internal/db/sqlite"
 )
 
 func TestContract(t *testing.T) {
@@ -22,7 +22,7 @@ func TestContract(t *testing.T) {
 	}
 	defer conn.Close()
 
-	dbtest.Run(t, conn, "main")
+	adaptertest.Run(t, conn, "main")
 }
 
 func TestRegistered(t *testing.T) {

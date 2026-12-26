@@ -13,7 +13,7 @@ import (
 	"sync"
 
 	"github.com/vlnguyen910/goble/internal/connstr"
-	"github.com/vlnguyen910/goble/internal/keychain"
+	"github.com/vlnguyen910/goble/internal/secrets"
 )
 
 var (
@@ -40,10 +40,10 @@ type SavedConn struct {
 type Store struct {
 	mu      sync.Mutex
 	path    string
-	secrets keychain.SecretStore
+	secrets secrets.Store
 }
 
-func New(path string, secrets keychain.SecretStore) *Store {
+func New(path string, secrets secrets.Store) *Store {
 	return &Store{path: path, secrets: secrets}
 }
 
@@ -131,7 +131,7 @@ func (s *Store) Config(id string) (connstr.ConnConfig, error) {
 	var password string
 	if c.HasPassword {
 		password, err = s.secrets.Get(id)
-		if err != nil && !errors.Is(err, keychain.ErrNotFound) {
+		if err != nil && !errors.Is(err, secrets.ErrNotFound) {
 			return connstr.ConnConfig{}, fmt.Errorf("storage: read secret: %w", err)
 		}
 	}
