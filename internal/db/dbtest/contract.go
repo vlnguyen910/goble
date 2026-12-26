@@ -239,6 +239,35 @@ func Run(t *testing.T, conn db.Conn, schema string) {
 		}
 	})
 
+	t.Run("References", func(t *testing.T) {
+		refs, err := conn.References(ctx, schema, "users")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(refs) != 1 || refs[0].Table != "orders" || refs[0].Schema != schema ||
+			!slices.Equal(refs[0].Columns, []string{"user_id"}) || !slices.Equal(refs[0].RefColumns, []string{"id"}) {
+			t.Errorf("References(users) = %+v", refs)
+		}
+
+		refs, err = conn.References(ctx, schema, "accounts")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(refs) != 1 || refs[0].Table != "invoices" ||
+			!slices.Equal(refs[0].Columns, []string{"tenant_id", "account_id"}) ||
+			!slices.Equal(refs[0].RefColumns, []string{"tenant_id", "id"}) {
+			t.Errorf("References(accounts) = %+v", refs)
+		}
+
+		refs, err = conn.References(ctx, schema, "orders")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(refs) != 0 {
+			t.Errorf("References(orders) = %+v, want none", refs)
+		}
+	})
+
 	t.Run("Browse", func(t *testing.T) {
 		cols, err := conn.Columns(ctx, schema, "users")
 		if err != nil {
@@ -253,14 +282,15 @@ func Run(t *testing.T, conn db.Conn, schema string) {
 			{"all", db.Browse{}, []string{"1:ann", "2:bob"}, 2},
 			{"page", db.Browse{Limit: 1, Offset: 1}, []string{"2:bob"}, 2},
 			{"sort", db.Browse{Sort: &db.Sort{Column: "name", Desc: true}}, []string{"2:bob", "1:ann"}, 2},
-			{"eq on integer", db.Browse{Filter: &db.Filter{Column: "id", Op: db.OpEq, Value: "2"}}, []string{"2:bob"}, 1},
-			{"gt on integer", db.Browse{Filter: &db.Filter{Column: "id", Op: db.OpGt, Value: "1"}}, []string{"2:bob"}, 1},
-			{"ne", db.Browse{Filter: &db.Filter{Column: "name", Op: db.OpNe, Value: "ann"}}, []string{"2:bob"}, 1},
-			{"contains ignores case", db.Browse{Filter: &db.Filter{Column: "name", Op: db.OpContains, Value: "AN"}}, []string{"1:ann"}, 1},
-			{"contains on integer", db.Browse{Filter: &db.Filter{Column: "id", Op: db.OpContains, Value: "2"}}, []string{"2:bob"}, 1},
-			{"contains escapes wildcards", db.Browse{Filter: &db.Filter{Column: "name", Op: db.OpContains, Value: "%"}}, nil, 0},
-			{"null", db.Browse{Filter: &db.Filter{Column: "status", Op: db.OpNull}}, nil, 0},
-			{"not null", db.Browse{Filter: &db.Filter{Column: "status", Op: db.OpNotNull}}, []string{"1:ann", "2:bob"}, 2},
+			{"eq on integer", db.Browse{Filters: []db.Filter{{Column: "id", Op: db.OpEq, Value: "2"}}}, []string{"2:bob"}, 1},
+			{"gt on integer", db.Browse{Filters: []db.Filter{{Column: "id", Op: db.OpGt, Value: "1"}}}, []string{"2:bob"}, 1},
+			{"ne", db.Browse{Filters: []db.Filter{{Column: "name", Op: db.OpNe, Value: "ann"}}}, []string{"2:bob"}, 1},
+			{"contains ignores case", db.Browse{Filters: []db.Filter{{Column: "name", Op: db.OpContains, Value: "AN"}}}, []string{"1:ann"}, 1},
+			{"contains on integer", db.Browse{Filters: []db.Filter{{Column: "id", Op: db.OpContains, Value: "2"}}}, []string{"2:bob"}, 1},
+			{"contains escapes wildcards", db.Browse{Filters: []db.Filter{{Column: "name", Op: db.OpContains, Value: "%"}}}, nil, 0},
+			{"null", db.Browse{Filters: []db.Filter{{Column: "status", Op: db.OpNull}}}, nil, 0},
+			{"two filters", db.Browse{Filters: []db.Filter{{Column: "id", Op: db.OpGt, Value: "0"}, {Column: "name", Op: db.OpEq, Value: "bob"}}}, []string{"2:bob"}, 1},
+			{"not null", db.Browse{Filters: []db.Filter{{Column: "status", Op: db.OpNotNull}}}, []string{"1:ann", "2:bob"}, 2},
 		}
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {

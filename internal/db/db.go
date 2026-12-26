@@ -26,6 +26,14 @@ type ForeignKey struct {
 	RefColumns []string `json:"ref_columns"`
 }
 
+type Reference struct {
+	Schema     string   `json:"schema"`
+	Table      string   `json:"table"`
+	Name       string   `json:"name"`
+	Columns    []string `json:"columns"`
+	RefColumns []string `json:"ref_columns"`
+}
+
 type Rows interface {
 	Columns() []Column
 	Next() bool
@@ -43,6 +51,7 @@ type SchemaReader interface {
 	Tables(ctx context.Context, schema string) ([]Table, error)
 	Columns(ctx context.Context, schema, table string) ([]Column, error)
 	ForeignKeys(ctx context.Context, schema, table string) ([]ForeignKey, error)
+	References(ctx context.Context, schema, table string) ([]Reference, error)
 }
 
 type Querier interface {

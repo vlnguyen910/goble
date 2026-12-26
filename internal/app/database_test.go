@@ -3,8 +3,10 @@ package app_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/vlnguyen910/goble/internal/app"
@@ -167,8 +169,8 @@ func TestBrowse(t *testing.T) {
 
 	page, err = e.dbs.Browse(ctx, id, db.Browse{
 		Schema: "main", Table: "users",
-		Filter: &db.Filter{Column: "name", Op: db.OpContains, Value: "N"},
-		Sort:   &db.Sort{Column: "name", Desc: true},
+		Filters: []db.Filter{{Column: "name", Op: db.OpContains, Value: "N"}},
+		Sort:    &db.Sort{Column: "name", Desc: true},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -218,4 +220,105 @@ func names(rows [][]any) []string {
 		out = append(out, r[1].(string))
 	}
 	return out
+}
+
+func (e *env) seedRefs(t *testing.T) string {
+	t.Helper()
+	id := e.seed(t)
+	for _, q := range []string{
+		"CREATE TABLE posts (id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id), editor_id INTEGER REFERENCES users(id))",
+		"INSERT INTO posts VALUES (1, 1, 2), (2, 1, NULL), (3, 2, 1)",
+		"CREATE TABLE staff (id INTEGER PRIMARY KEY, manager_id INTEGER REFERENCES staff(id))",
+		"INSERT INTO staff VALUES (1, NULL), (2, 1), (3, 1)",
+		"CREATE TABLE accounts (tenant INTEGER, id INTEGER, PRIMARY KEY (tenant, id))",
+		"CREATE TABLE invoices (id INTEGER PRIMARY KEY, tenant INTEGER, account INTEGER, FOREIGN KEY (tenant, account) REFERENCES accounts(tenant, id))",
+		"INSERT INTO accounts VALUES (1, 1), (2, 1)",
+		"INSERT INTO invoices VALUES (1, 1, 1), (2, 2, 1), (3, 2, 1)",
+	} {
+		if _, err := e.dbs.Query(context.Background(), id, q, 0); err != nil {
+			t.Fatalf("seed %q: %v", q, err)
+		}
+	}
+	return id
+}
+
+func TestRow(t *testing.T) {
+	e := newEnv(t)
+	id := e.seedRefs(t)
+	ctx := context.Background()
+
+	page, err := e.dbs.Row(ctx, id, "main", "users", map[string]string{"id": "2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Rows) != 1 || page.Rows[0][1] != "binh" {
+		t.Errorf("Row(users 2) = %v", page.Rows)
+	}
+
+	page, err = e.dbs.Row(ctx, id, "main", "accounts", map[string]string{"tenant": "2", "id": "1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Rows) != 1 || page.Rows[0][0] != "2" {
+		t.Errorf("Row(accounts 2,1) = %v", page.Rows)
+	}
+
+	page, err = e.dbs.Row(ctx, id, "main", "users", map[string]string{"id": "99"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Rows) != 0 {
+		t.Errorf("missing row: got %v", page.Rows)
+	}
+
+	if _, err := e.dbs.Row(ctx, id, "main", "users", nil); err == nil {
+		t.Error("Row without a key should fail")
+	}
+	if _, err := e.dbs.Row(ctx, id, "main", "users", map[string]string{"nope": "1"}); !errors.Is(err, db.ErrUnknownColumn) {
+		t.Errorf("unknown key column: got %v", err)
+	}
+}
+
+func TestReferences(t *testing.T) {
+	e := newEnv(t)
+	id := e.seedRefs(t)
+	ctx := context.Background()
+
+	counts := func(schema, table string, row map[string]string) map[string]int64 {
+		t.Helper()
+		refs, err := e.dbs.References(ctx, id, schema, table, row)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]int64{}
+		for _, r := range refs {
+			out[r.Reference.Table+"."+strings.Join(r.Reference.Columns, ",")] = r.Count
+		}
+		return out
+	}
+
+	got := counts("main", "users", map[string]string{"id": "1", "name": "an"})
+	if want := map[string]int64{"posts.user_id": 2, "posts.editor_id": 1}; !maps.Equal(got, want) {
+		t.Errorf("users 1: got %v, want %v", got, want)
+	}
+
+	got = counts("main", "staff", map[string]string{"id": "1"})
+	if want := map[string]int64{"staff.manager_id": 2}; !maps.Equal(got, want) {
+		t.Errorf("self reference: got %v, want %v", got, want)
+	}
+
+	got = counts("main", "accounts", map[string]string{"tenant": "2", "id": "1"})
+	if want := map[string]int64{"invoices.tenant,account": 2}; !maps.Equal(got, want) {
+		t.Errorf("composite: got %v, want %v", got, want)
+	}
+
+	got = counts("main", "users", map[string]string{"name": "an"})
+	if want := map[string]int64{"posts.user_id": 0, "posts.editor_id": 0}; !maps.Equal(got, want) {
+		t.Errorf("missing key value should count 0: got %v", got)
+	}
+
+	refs, err := e.dbs.References(ctx, id, "main", "posts", map[string]string{"id": "1"})
+	if err != nil || refs == nil || len(refs) != 0 {
+		t.Errorf("no references: got %v, %v; want empty slice", refs, err)
+	}
 }

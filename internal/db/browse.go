@@ -60,12 +60,12 @@ type Sort struct {
 }
 
 type Browse struct {
-	Schema string  `json:"schema"`
-	Table  string  `json:"table"`
-	Filter *Filter `json:"filter"`
-	Sort   *Sort   `json:"sort"`
-	Limit  int     `json:"limit"`
-	Offset int     `json:"offset"`
+	Schema  string   `json:"schema"`
+	Table   string   `json:"table"`
+	Filters []Filter `json:"filters"`
+	Sort    *Sort    `json:"sort"`
+	Limit   int      `json:"limit"`
+	Offset  int      `json:"offset"`
 }
 
 type BrowseSQL struct {
@@ -81,28 +81,32 @@ func (d Dialect) BuildBrowse(b Browse, columns []Column) (BrowseSQL, error) {
 
 	from := " FROM " + d.Ident(b.Schema, b.Table)
 
-	var where string
+	var conds []string
 	var args []any
-	if f := b.Filter; f != nil {
+	for _, f := range b.Filters {
 		if !has(f.Column) {
 			return BrowseSQL{}, fmt.Errorf("%w: %s", ErrUnknownColumn, f.Column)
 		}
 		col := d.Ident(f.Column)
+		next := d.Placeholder(len(args) + 1)
 		switch f.Op {
 		case OpNull:
-			where = col + " IS NULL"
+			conds = append(conds, col+" IS NULL")
 		case OpNotNull:
-			where = col + " IS NOT NULL"
+			conds = append(conds, col+" IS NOT NULL")
 		case OpContains:
-			where = fmt.Sprintf("LOWER(CAST(%s AS %s)) LIKE LOWER(%s) ESCAPE '!'", col, d.textType(), d.Placeholder(1))
+			conds = append(conds, fmt.Sprintf("LOWER(CAST(%s AS %s)) LIKE LOWER(%s) ESCAPE '!'", col, d.textType(), next))
 			args = append(args, "%"+escapeLike(f.Value)+"%")
 		case OpEq, OpNe, OpGt, OpLt:
-			where = fmt.Sprintf("%s %s %s", col, comparison[f.Op], d.Placeholder(1))
+			conds = append(conds, fmt.Sprintf("%s %s %s", col, comparison[f.Op], next))
 			args = append(args, f.Value)
 		default:
 			return BrowseSQL{}, fmt.Errorf("unknown filter operator %q", f.Op)
 		}
-		where = " WHERE " + where
+	}
+	var where string
+	if len(conds) > 0 {
+		where = " WHERE " + strings.Join(conds, " AND ")
 	}
 
 	var order []string

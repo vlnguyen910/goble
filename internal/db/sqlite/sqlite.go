@@ -189,6 +189,32 @@ func (c *conn) ForeignKeys(ctx context.Context, schema, table string) ([]db.Fore
 	return fks, nil
 }
 
+func (c *conn) References(ctx context.Context, schema, table string) ([]db.Reference, error) {
+	tables, err := c.Tables(ctx, schema)
+	if err != nil {
+		return nil, err
+	}
+	var refs []db.Reference
+	for _, t := range tables {
+		fks, err := c.ForeignKeys(ctx, schema, t.Name)
+		if err != nil {
+			return nil, err
+		}
+		for _, fk := range fks {
+			if strings.EqualFold(fk.RefTable, table) {
+				refs = append(refs, db.Reference{
+					Schema:     schema,
+					Table:      t.Name,
+					Name:       fk.Name,
+					Columns:    fk.Columns,
+					RefColumns: fk.RefColumns,
+				})
+			}
+		}
+	}
+	return refs, nil
+}
+
 // SQLite leaves the target column NULL when a foreign key implicitly references the parent's primary key.
 func (c *conn) fillImplicitRef(ctx context.Context, schema string, fk *db.ForeignKey) error {
 	infos, err := c.tableInfo(ctx, schema, fk.RefTable)

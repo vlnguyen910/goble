@@ -7,14 +7,17 @@
   import { isBinary, Op } from "$lib/api";
   import { Button } from "$lib/components/ui/button";
   import * as Select from "$lib/components/ui/select";
-  import { pageSize, type TableTab } from "$lib/state/workspace.svelte";
+  import { fkKey, pageSize, rowValues, type TableTab } from "$lib/state/workspace.svelte";
+  import FkLink from "./FkLink.svelte";
   import { formatCell, isNumeric, ops } from "./grid";
 
   let { tab }: { tab: TableTab } = $props();
 
   const columns = $derived(tab.data?.columns ?? []);
   const rows = $derived(tab.data?.rows ?? []);
-  const fkColumns = $derived(new Set((tab.data?.foreign_keys ?? []).flatMap((fk) => fk.columns ?? [])));
+  const fks = $derived(tab.data?.foreign_keys ?? []);
+  const fkColumns = $derived(new Set(fks.flatMap((fk) => fk.columns ?? [])));
+  const fkIndex = (column: string) => fks.findIndex((fk) => fk.columns?.includes(column));
   const needsValue = $derived(tab.draft.op !== Op.OpNull && tab.draft.op !== Op.OpNotNull);
   const total = $derived(tab.data?.total ?? 0);
 
@@ -66,8 +69,20 @@
   <Button type="submit" class="h-8 gap-1.5 px-3.5 text-xs font-semibold">
     <Search size={14} strokeWidth={1.8} aria-hidden="true" />Lọc
   </Button>
-  {#if tab.filter}
+  {#if tab.filters.length}
     <Button type="button" variant="outline" class="h-8 px-3 text-xs" onclick={() => tab.clearFilter()}>Bỏ lọc</Button>
+  {/if}
+  {#if tab.filters.length}
+    <div class="flex w-full flex-wrap items-center gap-1.5 text-xs">
+      <span class="text-muted-foreground">Đang lọc:</span>
+      {#each tab.filters as f, i (i)}
+        <span class="border-input rounded-full border px-2 py-0.5 font-mono">
+          {f.column}
+          {ops.find((o) => o.value === f.op)?.label}
+          {f.value}
+        </span>
+      {/each}
+    </div>
   {/if}
 </form>
 
@@ -120,12 +135,25 @@
             {#each columns as column, c (column.name)}
               {const cell = $derived(row?.[c])}
               {const empty = $derived(cell === null || cell === undefined)}
+              {const fi = $derived(empty ? -1 : fkIndex(column.name))}
+              {const values = $derived(fi >= 0 ? rowValues(columns, row) : {})}
               <td
                 class="group-hover:bg-hover border-border h-[38px] max-w-80 border-r border-b px-2.5
                   {empty || isBinary(cell) ? 'text-faint italic' : fkColumns.has(column.name) ? 'text-fk' : isNumeric(column.type) ? 'text-warning text-right' : 'text-foreground'}"
                 title={empty ? undefined : formatCell(cell)}
               >
-                <div class="truncate">{formatCell(cell)}</div>
+                {#if fi >= 0 && fkKey(fks[fi], values)}
+                  <div class="flex">
+                    <FkLink
+                      label={formatCell(cell)}
+                      title="Mở dòng {fks[fi].ref_table} được tham chiếu"
+                      pressed={tab.trail.length > 0 && tab.source === `${i}:${fi}`}
+                      onclick={() => tab.openRef(fks[fi], values, `${i}:${fi}`)}
+                    />
+                  </div>
+                {:else}
+                  <div class="truncate">{formatCell(cell)}</div>
+                {/if}
               </td>
             {/each}
           </tr>
@@ -134,7 +162,7 @@
     </table>
     {#if rows.length === 0}
       <p class="text-muted-foreground p-4 font-sans">
-        {tab.filter ? "Không có dòng nào khớp bộ lọc." : "Bảng chưa có dòng nào."}
+        {tab.filters.length ? "Không có dòng nào khớp bộ lọc." : "Bảng chưa có dòng nào."}
       </p>
     {/if}
   {:else}

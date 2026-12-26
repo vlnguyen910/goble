@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
+
+	"golang.org/x/sync/errgroup"
 
 	"github.com/vlnguyen910/goble/internal/db"
 )
@@ -28,6 +31,11 @@ type Page struct {
 	ForeignKeys []db.ForeignKey `json:"foreign_keys"`
 	Rows        [][]any         `json:"rows"`
 	Total       int64           `json:"total"`
+}
+
+type ReferenceCount struct {
+	Reference db.Reference `json:"reference"`
+	Count     int64        `json:"count"`
 }
 
 type DatabaseService struct {
@@ -80,7 +88,71 @@ func (s *DatabaseService) Browse(ctx context.Context, id string, b db.Browse) (P
 		b.Limit = defaultLimit
 	}
 	b.Limit = min(b.Limit, maxPageSize)
+	return s.browse(ctx, id, b, true)
+}
 
+func (s *DatabaseService) Row(ctx context.Context, id, schema, table string, key map[string]string) (Page, error) {
+	if len(key) == 0 {
+		return Page{}, errors.New("row lookup needs at least one key column")
+	}
+	filters := make([]db.Filter, 0, len(key))
+	for _, col := range slices.Sorted(maps.Keys(key)) {
+		filters = append(filters, db.Filter{Column: col, Op: db.OpEq, Value: key[col]})
+	}
+	return s.browse(ctx, id, db.Browse{Schema: schema, Table: table, Filters: filters, Limit: 1}, false)
+}
+
+func (s *DatabaseService) References(ctx context.Context, id, schema, table string, row map[string]string) ([]ReferenceCount, error) {
+	conn, err := s.sessions.Connect(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	refs, err := conn.References(ctx, schema, table)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]ReferenceCount, len(refs))
+	g, gctx := errgroup.WithContext(ctx)
+	g.SetLimit(4)
+	for i, ref := range refs {
+		out[i].Reference = ref
+		filters, ok := keyFilters(ref.Columns, ref.RefColumns, row)
+		if !ok {
+			continue
+		}
+		g.Go(func() error {
+			cols := make([]db.Column, len(ref.Columns))
+			for j, name := range ref.Columns {
+				cols[j] = db.Column{Name: name}
+			}
+			q, err := conn.Dialect().BuildBrowse(db.Browse{Schema: ref.Schema, Table: ref.Table, Filters: filters}, cols)
+			if err != nil {
+				return err
+			}
+			out[i].Count, err = count(gctx, conn, q.Count, q.Args)
+			return err
+		})
+	}
+	if err := g.Wait(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func keyFilters(cols, refCols []string, row map[string]string) ([]db.Filter, bool) {
+	filters := make([]db.Filter, len(cols))
+	for i, col := range cols {
+		v, ok := row[refCols[i]]
+		if !ok {
+			return nil, false
+		}
+		filters[i] = db.Filter{Column: col, Op: db.OpEq, Value: v}
+	}
+	return filters, true
+}
+
+func (s *DatabaseService) browse(ctx context.Context, id string, b db.Browse, withCount bool) (Page, error) {
 	conn, err := s.sessions.Connect(ctx, id)
 	if err != nil {
 		return Page{}, err
@@ -109,9 +181,12 @@ func (s *DatabaseService) Browse(ctx context.Context, id string, b db.Browse) (P
 	if page.ForeignKeys == nil {
 		page.ForeignKeys = []db.ForeignKey{}
 	}
-	page.Total, err = count(ctx, conn, q.Count, q.Args)
-	if err != nil {
-		return Page{}, err
+	page.Total = int64(len(res.Rows))
+	if withCount {
+		page.Total, err = count(ctx, conn, q.Count, q.Args)
+		if err != nil {
+			return Page{}, err
+		}
 	}
 	return page, nil
 }

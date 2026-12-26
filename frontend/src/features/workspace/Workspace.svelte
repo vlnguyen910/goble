@@ -3,6 +3,7 @@
   import type { ActiveSession } from "$lib/state/connections.svelte";
   import { workspace } from "$lib/state/workspace.svelte";
   import NavRail from "./NavRail.svelte";
+  import ReferencePanel from "./ReferencePanel.svelte";
   import SchemaSidebar from "./SchemaSidebar.svelte";
   import TabStrip from "./TabStrip.svelte";
   import TableView from "./TableView.svelte";
@@ -27,4 +28,7 @@
       <p class="text-muted-foreground m-auto">Chọn một bảng ở sidebar để xem dữ liệu.</p>
     {/if}
   </main>
+  {#if workspace.active?.trail.length}
+    <ReferencePanel tab={workspace.active} />
+  {/if}
 </div>
