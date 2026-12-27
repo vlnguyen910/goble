@@ -20,7 +20,8 @@ func init() {
 }
 
 type conn struct {
-	db *sql.DB
+	db     *sql.DB
+	memory bool
 }
 
 func Open(ctx context.Context, cfg connstr.ConnConfig) (db.Conn, error) {
@@ -32,14 +33,15 @@ func Open(ctx context.Context, cfg connstr.ConnConfig) (db.Conn, error) {
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: open: %w", err)
 	}
-	if strings.Contains(cfg.Database, ":memory:") {
+	memory := strings.Contains(cfg.Database, ":memory:")
+	if memory {
 		sqlDB.SetMaxOpenConns(1)
 	}
 	if err := sqlDB.PingContext(ctx); err != nil {
 		sqlDB.Close()
 		return nil, fmt.Errorf("sqlite: ping: %w", err)
 	}
-	return &conn{db: sqlDB}, nil
+	return &conn{db: sqlDB, memory: memory}, nil
 }
 
 func (c *conn) Dialect() db.Dialect { return db.DialectSQLite }
@@ -52,11 +54,6 @@ func (c *conn) Begin(ctx context.Context) (db.Tx, error) { return sqlrows.Begin(
 
 func (c *conn) Query(ctx context.Context, query string, args ...any) (db.Rows, error) {
 	return sqlrows.Query(ctx, c.db, query, args...)
-}
-
-// The driver ignores sql.TxOptions.ReadOnly, so writes are blocked with a pragma.
-func (c *conn) QueryReadOnly(ctx context.Context, query string, args ...any) (db.Rows, error) {
-	return sqlrows.QueryGuarded(ctx, c.db, "PRAGMA query_only = ON", "PRAGMA query_only = OFF", query, args...)
 }
 
 func (c *conn) Schemas(ctx context.Context) ([]string, error) {
@@ -156,6 +153,40 @@ func (c *conn) Columns(ctx context.Context, schema, table string) ([]db.Column, 
 		cols[i] = info.Column
 	}
 	return cols, nil
+}
+
+func (c *conn) ColumnNames(ctx context.Context) (db.SchemaColumns, error) {
+	schemas, err := c.Schemas(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := db.SchemaColumns{}
+	for _, schema := range schemas {
+		if err := c.addColumnNames(ctx, schema, out); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+func (c *conn) addColumnNames(ctx context.Context, schema string, out db.SchemaColumns) error {
+	rows, err := c.db.QueryContext(ctx, fmt.Sprintf(`SELECT m.name, p.name
+		FROM %s.sqlite_master m JOIN pragma_table_xinfo(m.name, ?) p
+		WHERE m.type IN ('table', 'view') AND m.name NOT LIKE 'sqlite\_%%' ESCAPE '\' AND p.hidden <> 1
+		ORDER BY m.name, p.cid`, quote(schema)), schema)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var table, column string
+		if err := rows.Scan(&table, &column); err != nil {
+			return err
+		}
+		out.Add(schema, table, column)
+	}
+	return rows.Err()
 }
 
 func (c *conn) ForeignKeys(ctx context.Context, schema, table string) ([]db.ForeignKey, error) {

@@ -20,7 +20,7 @@ func (e *env) seed(t *testing.T) string {
 		"CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, avatar BLOB)",
 		"INSERT INTO users (id, name, avatar) VALUES (1, 'an', x'0102'), (2, 'binh', NULL), (3, 'chi', NULL), (4, 'dung', NULL), (5, 'em', NULL)",
 	} {
-		if _, err := e.dbs.RunQuery(ctx, c.ID, q, 0); err != nil {
+		if _, err := e.runQuery(ctx, c.ID, q, 0); err != nil {
 			t.Fatalf("seed %q: %v", q, err)
 		}
 	}
@@ -86,7 +86,7 @@ func TestRunQueryLimit(t *testing.T) {
 		{limit: -1, rows: 5, truncated: false},
 	}
 	for _, tt := range tests {
-		res, err := e.dbs.RunQuery(ctx, id, "SELECT id FROM users ORDER BY id", tt.limit)
+		res, err := e.runQuery(ctx, id, "SELECT id FROM users ORDER BY id", tt.limit)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -101,7 +101,7 @@ func TestRunQueryCells(t *testing.T) {
 	e := newEnv(t)
 	id := e.seed(t)
 
-	res, err := e.dbs.RunQuery(context.Background(), id, "SELECT id, name, avatar FROM users WHERE id <= 2 ORDER BY id", 0)
+	res, err := e.runQuery(context.Background(), id, "SELECT id, name, avatar FROM users WHERE id <= 2 ORDER BY id", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestRunQueryEmptyResultIsNotNil(t *testing.T) {
 	e := newEnv(t)
 	id := e.seed(t)
 
-	res, err := e.dbs.RunQuery(context.Background(), id, "SELECT id FROM users WHERE id > 100", 0)
+	res, err := e.runQuery(context.Background(), id, "SELECT id FROM users WHERE id > 100", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,10 +136,10 @@ func TestRunQueryErrors(t *testing.T) {
 	id := e.seed(t)
 	ctx := context.Background()
 
-	if _, err := e.dbs.RunQuery(ctx, id, "SELECT * FROM nope", 0); err == nil {
+	if _, err := e.runQuery(ctx, id, "SELECT * FROM nope", 0); err == nil {
 		t.Error("expected error for invalid SQL")
 	}
-	if _, err := e.dbs.RunQuery(ctx, "missing", "SELECT 1", 0); err == nil {
+	if _, err := e.runQuery(ctx, "missing", "SELECT 1", 0); err == nil {
 		t.Error("expected error for unknown connection")
 	}
 }
@@ -183,7 +183,7 @@ func TestFetchTablePageForeignKeys(t *testing.T) {
 	e := newEnv(t)
 	id := e.seed(t)
 	ctx := context.Background()
-	if _, err := e.dbs.RunQuery(ctx, id, "CREATE TABLE posts (id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id))", 0); err != nil {
+	if _, err := e.runQuery(ctx, id, "CREATE TABLE posts (id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id))", 0); err != nil {
 		t.Fatal(err)
 	}
 
@@ -228,7 +228,7 @@ func (e *env) seedAccounts(t *testing.T) string {
 		"CREATE TABLE accounts (tenant INTEGER, id INTEGER, PRIMARY KEY (tenant, id))",
 		"INSERT INTO accounts VALUES (1, 1), (2, 1)",
 	} {
-		if _, err := e.dbs.RunQuery(context.Background(), id, q, 0); err != nil {
+		if _, err := e.runQuery(context.Background(), id, q, 0); err != nil {
 			t.Fatalf("seed %q: %v", q, err)
 		}
 	}
@@ -310,7 +310,7 @@ func TestApplyChanges(t *testing.T) {
 	if n != 3 {
 		t.Errorf("ApplyChanges affected %d rows, want 3", n)
 	}
-	res, err := e.dbs.RunQuery(ctx, id, "SELECT name FROM users ORDER BY id", 0)
+	res, err := e.runQuery(ctx, id, "SELECT name FROM users ORDER BY id", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -381,7 +381,7 @@ func TestApplyChangesInsertAndCopy(t *testing.T) {
 	if n != 2 {
 		t.Errorf("affected %d rows, want 2", n)
 	}
-	res, err := e.dbs.RunQuery(ctx, id, "SELECT name, hex(avatar) FROM users WHERE id > 5 ORDER BY id", 0)
+	res, err := e.runQuery(ctx, id, "SELECT name, hex(avatar) FROM users WHERE id > 5 ORDER BY id", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -425,10 +425,10 @@ func TestProductionIsReadOnlyUntilAllowed(t *testing.T) {
 			if _, err := e.dbs.ApplyChanges(ctx, form.ID, "main", "users", rename); !errors.Is(err, app.ErrReadOnly) {
 				t.Errorf("ApplyChanges: got %v, want ErrReadOnly", err)
 			}
-			if _, err := e.dbs.RunQuery(ctx, form.ID, "DELETE FROM users", 0); err == nil {
+			if _, err := e.runQuery(ctx, form.ID, "DELETE FROM users", 0); err == nil {
 				t.Error("RunQuery should reject a write")
 			}
-			if _, err := e.dbs.RunQuery(ctx, form.ID, "SELECT * FROM users", 0); err != nil {
+			if _, err := e.runQuery(ctx, form.ID, "SELECT * FROM users", 0); err != nil {
 				t.Errorf("RunQuery read: %v", err)
 			}
 

@@ -2,15 +2,19 @@
   import ArrowDown from "@lucide/svelte/icons/arrow-down";
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
+  import Plus from "@lucide/svelte/icons/plus";
+  import X from "@lucide/svelte/icons/x";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Search from "@lucide/svelte/icons/search";
   import { tick } from "svelte";
-  import { isBinary, Op } from "$lib/api";
+  import { errorMessage, isBinary, Op } from "$lib/api";
   import { Button } from "$lib/components/ui/button";
   import * as Select from "$lib/components/ui/select";
+  import { queries } from "$lib/state/query.svelte";
   import { fkKey, isCopied, pageSize, rowKey, rowValues, workspace, type AddedRow, type TableTab } from "$lib/state/workspace.svelte";
   import FkLink from "./FkLink.svelte";
   import { formatCell, isNumeric, ops } from "./grid";
+  import ProductionLock from "./ProductionLock.svelte";
 
   let { tab }: { tab: TableTab } = $props();
 
@@ -18,8 +22,8 @@
   const rows = $derived((tab.data?.rows ?? []).map((r) => r ?? []));
   type GridRow = { added: AddedRow | null; cells: unknown[] };
   const gridRows: GridRow[] = $derived([
-    ...tab.added.map((added) => ({ added, cells: added.base })),
     ...rows.map((cells) => ({ added: null, cells })),
+    ...tab.added.map((added) => ({ added, cells: added.base })),
   ]);
   const fks = $derived(tab.data?.foreign_keys ?? []);
   const fkColumns = $derived(new Set(fks.flatMap((fk) => fk.columns ?? [])));
@@ -27,7 +31,6 @@
   const needsValue = $derived(tab.draft.op !== Op.OpNull && tab.draft.op !== Op.OpNotNull);
   const total = $derived(tab.data?.total ?? 0);
 
-  const production = $derived(workspace.session?.env === "production");
   const readOnly = $derived(workspace.readOnly || !tab.hasKey);
 
   type Pos = { row: number; col: number };
@@ -69,7 +72,7 @@
 
   function focusNewRow() {
     const col = columns.findIndex((c) => !c.is_pk && !c.generated);
-    moveTo(0, Math.max(0, col));
+    moveTo(gridRows.length - 1, Math.max(0, col));
   }
 
   function addRow() {
@@ -77,11 +80,19 @@
     focusNewRow();
   }
 
-  function removeRow({ added, cells }: GridRow) {
-    if (added) {
-      tab.removeAdded(added);
-      cursor = null;
-    } else tab.toggleDelete(cells);
+  function removeAdded(added: AddedRow) {
+    editing = null;
+    cursor = null;
+    tab.removeAdded(added);
+  }
+
+  async function openInQuery() {
+    try {
+      queries.newTab(await tab.previewChanges());
+      workspace.view = "query";
+    } catch (err) {
+      tab.saveError = errorMessage(err);
+    }
   }
 
   async function focusCell({ row, col }: Pos) {
@@ -275,10 +286,22 @@
                 {deleted
                 ? 'bg-destructive/10 text-destructive line-through'
                 : added
-                  ? 'bg-pending text-warning'
+                  ? 'bg-added px-1'
                   : 'text-faint group-hover:bg-hover'}"
             >
-              {added ? "mới" : tab.page * pageSize + i - tab.added.length + 1}
+              {#if added}
+                <button
+                  type="button"
+                  aria-label="Bỏ dòng mới"
+                  title="Bỏ dòng mới"
+                  class="text-destructive hover:bg-secondary focus-visible:outline-ring ml-auto flex size-7 items-center justify-center rounded-md focus-visible:outline-2"
+                  onclick={() => removeAdded(added)}
+                >
+                  <X size={14} strokeWidth={1.8} aria-hidden="true" />
+                </button>
+              {:else}
+                {tab.page * pageSize + i + 1}
+              {/if}
             </td>
             {#each columns as column, c (column.name)}
               {const view = $derived(shown(gridRow, c))}
@@ -296,7 +319,7 @@
                   ? 'bg-destructive/10 text-destructive line-through'
                   : view.changed
                     ? `bg-pending text-warning outline-warning outline-1 -outline-offset-1 ${empty ? 'italic' : isNumeric(column.type) ? 'text-right' : ''}`
-                    : `group-hover:bg-hover ${empty || isBinary(cell) ? 'text-faint italic' : fkColumns.has(column.name) ? 'text-fk' : isNumeric(column.type) ? 'text-warning text-right' : 'text-foreground'}`}"
+                    : `${added ? 'bg-added' : 'group-hover:bg-hover'} ${empty || isBinary(cell) ? 'text-faint italic' : fkColumns.has(column.name) ? 'text-fk' : isNumeric(column.type) ? 'text-warning text-right' : 'text-foreground'}`}"
                 title={view.hint || empty ? undefined : formatCell(cell)}
                 onclick={() => (cursor = { row: i, col: c })}
                 ondblclick={() => startEdit(i, c)}
@@ -359,20 +382,13 @@
 </div>
 
 <div class="border-input bg-card flex flex-none flex-wrap items-center gap-3 border-t px-3 py-2">
-  {#if production && workspace.readOnly}
-    <span class="border-warning text-warning rounded-full border px-2 py-0.5 text-[11px]">Production · chỉ đọc</span>
-    <Button variant="outline" class="h-[30px] px-3 text-xs" onclick={() => workspace.allowWrites()}>
-      Cho phép sửa
-    </Button>
-  {:else if production}
-    <span class="border-warning text-warning rounded-full border px-2 py-0.5 text-[11px]">
-      Production · đang cho phép sửa
-    </span>
-  {/if}
+  <ProductionLock />
   {#if tab.data && !tab.hasKey}
     <span class="text-muted-foreground text-xs">Bảng không có khoá chính nên chỉ đọc.</span>
   {:else if !readOnly && tab.data}
-    <Button variant="outline" class="h-[30px] px-3 text-xs" disabled={tab.saving} onclick={addRow}>Thêm dòng</Button>
+    <Button variant="outline" class="h-[30px] gap-1.5 pr-3 pl-2 text-xs" disabled={tab.saving} onclick={addRow}>
+      <Plus size={14} strokeWidth={1.8} aria-hidden="true" />Thêm dòng
+    </Button>
     <Button
       variant="outline"
       class="h-[30px] px-3 text-xs"
@@ -388,17 +404,24 @@
     <Button
       variant="outline"
       class="h-[30px] px-3 text-xs"
-      disabled={tab.saving || !(cursorSaved || cursorRow?.added)}
-      onclick={() => cursorRow && removeRow(cursorRow)}
+      disabled={tab.saving || !cursorSaved}
+      onclick={() => cursorSaved && tab.toggleDelete(cursorSaved)}
     >
-      {cursorRow?.added ? "Bỏ dòng mới" : cursorDeleted ? "Bỏ xoá dòng" : "Xoá dòng"}
+      {cursorDeleted ? "Bỏ xoá dòng" : "Xoá dòng"}
     </Button>
   {/if}
   {#if tab.changeCount}
     <span class="text-warning text-xs">{tab.changeCount} thay đổi chưa lưu</span>
     <Button variant="outline" class="h-[30px] px-3 text-xs" onclick={() => tab.discardChanges()}>Huỷ tất cả</Button>
-    <Button class="h-[30px] px-3 text-xs font-semibold" disabled={tab.saving} onclick={() => tab.saveChanges()}>
-      {tab.saving ? "Đang lưu…" : "Lưu"}
+    <Button variant="outline" class="h-[30px] px-3 text-xs" title="Xem SQL của các thay đổi trong màn Query" onclick={openInQuery}>
+      Xem SQL
+    </Button>
+    <Button
+      class="bg-success text-crust hover:bg-success/90 h-[30px] px-3 text-xs font-semibold"
+      disabled={tab.saving}
+      onclick={() => tab.saveChanges()}
+    >
+      {tab.saving ? "Đang lưu…" : "Commit"}
     </Button>
     {#if tab.saveError}
       <span role="alert" class="text-destructive max-w-xl truncate text-xs" title={tab.saveError}>

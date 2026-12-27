@@ -2,10 +2,12 @@ package postgres
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgconn/ctxwatch"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/vlnguyen910/goble/internal/connstr"
@@ -25,7 +27,15 @@ func Open(ctx context.Context, cfg connstr.ConnConfig) (db.Conn, error) {
 	if err != nil {
 		return nil, fmt.Errorf("postgres: %w", err)
 	}
-	pool, err := pgxpool.New(ctx, dsn)
+	cfgPool, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: %w", err)
+	}
+	// By default pgx drops the connection on cancel and the server keeps running the query.
+	cfgPool.ConnConfig.BuildContextWatcherHandler = func(c *pgconn.PgConn) ctxwatch.Handler {
+		return &pgconn.CancelRequestContextWatcherHandler{Conn: c, DeadlineDelay: 5 * time.Second}
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, cfgPool)
 	if err != nil {
 		return nil, fmt.Errorf("postgres: open: %w", err)
 	}
@@ -71,24 +81,6 @@ func (t tx) Rollback(ctx context.Context) error { return t.tx.Rollback(ctx) }
 
 func (c *conn) Query(ctx context.Context, sql string, args ...any) (db.Rows, error) {
 	return query(ctx, c.pool, sql, args...)
-}
-
-func (c *conn) QueryReadOnly(ctx context.Context, sql string, args ...any) (db.Rows, error) {
-	t, err := c.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
-	if err != nil {
-		return nil, err
-	}
-	rollback := func() error {
-		if err := t.Rollback(context.WithoutCancel(ctx)); !errors.Is(err, pgx.ErrTxClosed) {
-			return err
-		}
-		return nil
-	}
-	r, err := query(ctx, t, sql, args...)
-	if err != nil {
-		return nil, errors.Join(err, rollback())
-	}
-	return db.WithCleanup(r, rollback), nil
 }
 
 type queryer interface {
@@ -178,6 +170,28 @@ func (c *conn) Columns(ctx context.Context, schema, table string) ([]db.Column, 
 		var col db.Column
 		return col, r.Scan(&col.Name, &col.Type, &col.Nullable, &col.Default, &col.IsPK, &col.Generated)
 	}, schema, table)
+}
+
+func (c *conn) ColumnNames(ctx context.Context) (db.SchemaColumns, error) {
+	const q = `SELECT n.nspname, c.relname, a.attname
+		FROM pg_attribute a
+		JOIN pg_class c ON c.oid = a.attrelid
+		JOIN pg_namespace n ON n.oid = c.relnamespace
+		WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND a.attnum > 0 AND NOT a.attisdropped
+			AND n.nspname NOT LIKE 'pg\_%' AND n.nspname <> 'information_schema'
+		ORDER BY n.nspname, c.relname, a.attnum`
+	names, err := collect(ctx, c.pool, q, func(r pgx.Rows) ([3]string, error) {
+		var n [3]string
+		return n, r.Scan(&n[0], &n[1], &n[2])
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := db.SchemaColumns{}
+	for _, n := range names {
+		out.Add(n[0], n[1], n[2])
+	}
+	return out, nil
 }
 
 func (c *conn) ForeignKeys(ctx context.Context, schema, table string) ([]db.ForeignKey, error) {

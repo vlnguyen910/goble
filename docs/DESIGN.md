@@ -14,6 +14,7 @@ colors:
   surface-hover: "#262637"
   link-surface: "#25293C"
   pending-surface: "#3A3038"
+  added-surface: "#26332F"
   border-subtle: "#313244"
   border: "#45475A"
   text: "#CDD6F4"
@@ -114,14 +115,14 @@ components:
     typography: "{typography.body-strong}"
     rounded: "{rounded.md}"
     padding: 0 16px
-    height: 40px
+    height: 52px
   button-secondary:
     backgroundColor: "{colors.background}"
     textColor: "{colors.text}"
     typography: "{typography.body-strong}"
     rounded: "{rounded.md}"
     padding: 0 16px
-    height: 40px
+    height: 52px
   button-primary-compact:
     backgroundColor: "{colors.primary}"
     textColor: "{colors.on-primary}"
@@ -142,7 +143,7 @@ components:
     typography: "{typography.code-input}"
     rounded: "{rounded.md}"
     padding: 0 12px
-    height: 40px
+    height: 54px
   input-compact:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.text}"
@@ -156,7 +157,7 @@ components:
     typography: "{typography.code-input}"
     rounded: "{rounded.md}"
     padding: 0 12px
-    height: 40px
+    height: 54px
   nav-tab:
     backgroundColor: "{colors.surface-lowest}"
     textColor: "{colors.text-muted}"
@@ -183,7 +184,7 @@ components:
     typography: "{typography.body-strong}"
     rounded: "{rounded.lg}"
     padding: 10px 12px
-    height: 60px
+    height: 76px
   connection-row-hover:
     backgroundColor: "{colors.background}"
   connection-row-selected:
@@ -234,7 +235,7 @@ The product is dark only. There is no light theme, and no logo is placed in the 
 
 ## Colors
 
-The palette is Catppuccin Mocha. Use these tokens rather than new hex values. Three surfaces are tints derived from it: `surface-hover`, `link-surface` and `pending-surface`.
+The palette is Catppuccin Mocha. Use these tokens rather than new hex values. Four surfaces are tints derived from it: `surface-hover`, `link-surface`, `pending-surface` and `added-surface`.
 
 **Surfaces get darker as they move away from the data.**
 
@@ -278,19 +279,19 @@ Screens are built from full-height columns with fixed sides and a fluid center. 
 
 | Region | Width | Content |
 | --- | --- | --- |
-| Navigation rail | 76px | Database (1), Query (2), History (3) |
-| Schema sidebar | 240px | Connection switcher, table search, schema tree |
+| Navigation rail | 76px | Database (1), Query (2) |
+| Schema sidebar | 240px | Table search, schema tree, connection footer with disconnect |
 | Data area | Fluid | Document tabs, filter bar, grid, status bar |
 | Reference panel | 320px, closable | The row a foreign key points to, and what references it |
 
-**Connection screen**: a 340px list of saved connections, then a form centered in the remaining space with a maximum width of 640px. It has no navigation rail, because nothing is open yet.
+**Connection screen**: a 380px list of saved connections, then a form centered in the remaining space with a maximum width of 1200px. It has no navigation rail, because nothing is open yet.
 
 Spacing follows the `spacing` scale: 8px between related controls, 12–16px between fields, 24px between form sections and 40px above a form. Inside dense rows, 2–4px between lines is fine.
 
 Two control densities exist, and they should not be mixed in one area:
 
 - **Compact** (30–32px high) in the workspace, where space belongs to data.
-- **Comfortable** (40px high) in forms, where people type carefully.
+- **Comfortable** (52–54px high, 16px text) on the connection screen, where people type carefully.
 
 The app runs in a resizable window. When it narrows, the grid scrolls inside its own area and toolbars wrap.
 
@@ -356,9 +357,11 @@ Never show a password or password hash in clear text.
 
 **Foreign key link.** Underlined, tinted and marked with "↗". It turns solid `secondary` while its row is open in the reference panel.
 
-**Pending change.** The edited cell gets `pending-surface`, peach text and a 1px inset peach outline. The status bar shows how many changes are waiting, next to "Huỷ tất cả" and "Lưu". After saving it shows how many changes were saved.
+**Pending change.** The edited cell gets `pending-surface`, peach text and a 1px inset peach outline. The status bar shows how many changes are waiting, next to "Huỷ tất cả", "Xem SQL" and "Commit". After saving it shows how many changes were saved.
 
-**New row.** Added and duplicated rows sit at the top of the grid, marked "mới" in the row number column with `pending-surface`. A cell without a value shows what the database will do: "DEFAULT", "NULL" or "bắt buộc".
+**New row.** Added and duplicated rows sit at the bottom of the grid on `added-surface`, with a remove button in the row number column. A cell without a value shows what the database will do: "DEFAULT", "NULL" or "bắt buộc".
+
+**Query screen.** Saved queries on the left, query tabs on top, then editor, toolbar, result grid and status bar. The toolbar holds the commit mode (Auto commit or Thủ công), the last message, "Lưu" and "Chạy". Commit and Rollback appear in the status bar only while a transaction is open. A tab with unsaved text shows a peach dot.
 
 **Reference panel.** The top line shows the path from the source column to the target table. Below it come the row's fields, then the tables that reference it, with counts.
 

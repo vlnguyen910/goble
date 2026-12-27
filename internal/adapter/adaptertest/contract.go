@@ -2,7 +2,6 @@ package adaptertest
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"testing"
@@ -369,7 +368,18 @@ func Run(t *testing.T, conn db.Conn, schema string) {
 	})
 
 	t.Run("Inserts", func(t *testing.T) { runInserts(t, conn, schema) })
-	t.Run("ReadOnly", func(t *testing.T) { runReadOnly(t, conn) })
+	t.Run("ColumnNames", func(t *testing.T) {
+		got, err := conn.ColumnNames(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := []string{"id", "qty", "label", "doubled"}; !slices.Equal(got[schema]["items"], want) {
+			t.Errorf("items = %v, want %v", got[schema]["items"], want)
+		}
+	})
+	t.Run("Session", func(t *testing.T) { runSession(t, conn) })
+	t.Run("Session/ReadOnly", func(t *testing.T) { runReadOnly(t, conn) })
+	t.Run("Session/Cancel", func(t *testing.T) { runCancel(t, conn) })
 }
 
 func runInserts(t *testing.T, conn db.Conn, schema string) {
@@ -426,40 +436,6 @@ func runInserts(t *testing.T, conn db.Conn, schema string) {
 				t.Errorf("row = %v, want %s", got, tt.want)
 			}
 		})
-	}
-}
-
-func runReadOnly(t *testing.T, conn db.Conn) {
-	ctx := context.Background()
-	run := func(sql string) error {
-		rows, err := conn.QueryReadOnly(ctx, sql)
-		if err != nil {
-			return err
-		}
-		for rows.Next() {
-		}
-		return errors.Join(rows.Err(), rows.Close())
-	}
-	for range 2 {
-		if err := run("SELECT id FROM users"); err != nil {
-			t.Fatalf("read: %v", err)
-		}
-		for _, sql := range []string{
-			"DELETE FROM items",
-			"UPDATE items SET qty = 0",
-			"CREATE TABLE sneaky (id INTEGER)",
-		} {
-			if err := run(sql); err == nil {
-				t.Errorf("%s: should be rejected", sql)
-			}
-		}
-	}
-	if got := queryAll(t, conn, "SELECT qty FROM items WHERE id = 1", nil); len(got) != 1 || fmt.Sprint(got[0][0]) != "4" {
-		t.Errorf("row changed by a read-only query: %v", got)
-	}
-	queryAll(t, conn, "UPDATE items SET label = 'rw' WHERE id = 1", nil)
-	if got := queryAll(t, conn, "SELECT label FROM items WHERE id = 1", nil); fmt.Sprint(got[0][0]) != "rw" {
-		t.Errorf("connection is still read-only afterwards: %v", got)
 	}
 }
 

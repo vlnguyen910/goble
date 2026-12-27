@@ -31,25 +31,21 @@ type ForeignKey struct {
 	RefColumns []string `json:"ref_columns"`
 }
 
+type SchemaColumns map[string]map[string][]string
+
+func (s SchemaColumns) Add(schema, table, column string) {
+	if s[schema] == nil {
+		s[schema] = map[string][]string{}
+	}
+	s[schema][table] = append(s[schema][table], column)
+}
+
 type Rows interface {
 	Columns() []Column
 	Next() bool
 	Values() ([]any, error)
 	Err() error
 	Close() error
-}
-
-type cleanupRows struct {
-	Rows
-	cleanup func() error
-}
-
-func WithCleanup(r Rows, cleanup func() error) Rows {
-	return &cleanupRows{Rows: r, cleanup: cleanup}
-}
-
-func (r *cleanupRows) Close() error {
-	return errors.Join(r.Rows.Close(), r.cleanup())
 }
 
 type Pinger interface {
@@ -61,17 +57,35 @@ type SchemaReader interface {
 	Tables(ctx context.Context, schema string) ([]Table, error)
 	Columns(ctx context.Context, schema, table string) ([]Column, error)
 	ForeignKeys(ctx context.Context, schema, table string) ([]ForeignKey, error)
+	ColumnNames(ctx context.Context) (SchemaColumns, error)
 }
 
 type Querier interface {
 	Query(ctx context.Context, sql string, args ...any) (Rows, error)
-	QueryReadOnly(ctx context.Context, sql string, args ...any) (Rows, error)
 }
 
 type Tx interface {
 	Exec(ctx context.Context, sql string, args ...any) (int64, error)
 	Commit(ctx context.Context) error
 	Rollback(ctx context.Context) error
+}
+
+type SessionOptions struct {
+	ReadOnly bool
+	// MaxRows is a hint: adapters may use it to stop the server from sending rows nobody reads.
+	MaxRows int
+}
+
+// Session is a dedicated connection, so transactions and session settings survive between queries.
+type Session interface {
+	Pinger
+	io.Closer
+	Query(ctx context.Context, sql string) (Rows, error)
+	Affected(ctx context.Context) (int64, error)
+	Begin(ctx context.Context) error
+	Commit(ctx context.Context) error
+	Rollback(ctx context.Context) error
+	InTx(ctx context.Context) bool
 }
 
 type Conn interface {
@@ -81,6 +95,7 @@ type Conn interface {
 	io.Closer
 	Dialect() Dialect
 	Begin(ctx context.Context) (Tx, error)
+	Session(ctx context.Context, opts SessionOptions) (Session, error)
 }
 
 var ErrDriverNotRegistered = errors.New("driver not registered")

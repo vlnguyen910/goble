@@ -20,8 +20,8 @@
 
 <div class="flex h-screen">
   <ConnectionList />
-  <main class="flex min-w-0 flex-1 justify-center overflow-y-auto px-8 py-10">
-    <div class="w-full max-w-[640px]">
+  <main class="flex min-w-0 flex-1 justify-center overflow-y-auto px-12 py-10">
+    <div class="w-full max-w-[1200px]">
       {#if loadError}
         <p role="alert" class="text-destructive mb-4">{loadError}</p>
       {/if}

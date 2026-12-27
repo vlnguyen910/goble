@@ -22,7 +22,7 @@
 
   const hadPassword = $derived(!!connections.selected?.has_password);
   const sslConfig = $derived(ssl[form.driver]);
-  const field = "h-10 bg-card dark:bg-card font-mono text-[13px] md:text-[13px]";
+  const field = "h-[54px] bg-card dark:bg-card px-4 font-mono text-base md:text-base";
 
   async function parseUrl() {
     const count = ++parseCount;
@@ -81,19 +81,19 @@
 </script>
 
 <form
-  class="flex flex-col gap-6"
+  class="flex flex-col gap-7"
   onsubmit={(e) => {
     e.preventDefault();
     connect();
   }}
 >
-  <h1 class="text-2xl font-semibold">{form.id ? "Sửa kết nối" : "Kết nối mới"}</h1>
+  <h1 class="text-[32px] leading-tight font-semibold">{form.id ? "Sửa kết nối" : "Kết nối mới"}</h1>
 
-  <section class="border-primary bg-card flex flex-col gap-2.5 rounded-xl border border-dashed p-4">
-    <Label for="url" class="text-primary font-semibold">Dán connection URL</Label>
+  <section class="border-primary bg-card flex flex-col gap-3 rounded-xl border border-dashed p-6">
+    <Label for="url" class="text-primary text-lg font-semibold">Dán connection URL</Label>
     <Input
       id="url"
-      class="bg-crust dark:bg-crust h-10 font-mono text-[13px] md:text-[13px]"
+      class="bg-crust dark:bg-crust h-[54px] px-4 font-mono text-base md:text-base"
       placeholder="postgres://user:password@host:5432/database"
       autocomplete="off"
       spellcheck={false}
@@ -105,14 +105,14 @@
     <p id="url-error" class="text-destructive text-xs empty:hidden">{urlError}</p>
   </section>
 
-  <div class="flex flex-col gap-4">
+  <div class="flex flex-col gap-[22px]">
     <div class="flex flex-col gap-1.5">
-      <Label for="name">Tên kết nối</Label>
+      <Label for="name" class="text-subtext text-[15px]">Tên kết nối</Label>
       <Input id="name" class={field} placeholder={displayName(form) || "vd. smurl-local"} autocomplete="off" bind:value={form.name} />
     </div>
 
     <div class="flex flex-col gap-2">
-      <span id="color-label" class="text-sm font-medium">Màu nhận diện</span>
+      <span id="color-label" class="text-subtext text-[15px] font-medium">Màu nhận diện</span>
       <div role="group" aria-labelledby="color-label" class="flex flex-wrap gap-1">
         {#each colors as color (color.hex)}
           <button
@@ -120,49 +120,50 @@
             aria-label={color.label}
             title={color.label}
             aria-pressed={form.color === color.hex}
-            class="aria-pressed:border-foreground focus-visible:outline-ring flex size-9 cursor-pointer items-center justify-center rounded-full border-2 border-transparent focus-visible:outline-2"
+            class="aria-pressed:border-foreground focus-visible:outline-ring flex size-[50px] cursor-pointer items-center justify-center rounded-full border-2 border-transparent focus-visible:outline-2"
             onclick={() => (form.color = color.hex)}
           >
-            <span class="size-6 rounded-full" style:background={color.hex}></span>
+            <span class="size-9 rounded-full" style:background={color.hex}></span>
           </button>
         {/each}
       </div>
     </div>
 
-    <SelectField
-      id="env"
-      label="Tag"
-      placeholder="Không có tag"
-      options={[{ value: "", label: "Không có tag" }, ...envs.map((value) => ({ value, label: value }))]}
-      value={form.env}
-      onchange={(value) => (form.env = value)}
-    />
-
-    <SelectField
-      id="driver"
-      label="Loại database"
-      placeholder="Chọn loại database…"
-      options={Object.entries(drivers).map(([value, label]) => ({ value, label }))}
-      value={form.driver}
-      onchange={changeDriver}
-    />
+    <div class="grid grid-cols-2 gap-4">
+      <SelectField
+        id="env"
+        label="Tag"
+        placeholder="Không có tag"
+        options={[{ value: "", label: "Không có tag" }, ...envs.map((value) => ({ value, label: value }))]}
+        value={form.env}
+        onchange={(value) => (form.env = value)}
+      />
+      <SelectField
+        id="driver"
+        label="Loại database"
+        placeholder="Chọn loại database…"
+        options={Object.entries(drivers).map(([value, label]) => ({ value, label }))}
+        value={form.driver}
+        onchange={changeDriver}
+      />
+    </div>
 
     {#if form.driver === "sqlite"}
       <div class="flex items-end gap-2">
         <div class="flex flex-1 flex-col gap-1.5">
-          <Label for="path">Đường dẫn file database</Label>
+          <Label for="path" class="text-subtext text-[15px]">Đường dẫn file database</Label>
           <Input id="path" class={field} placeholder="/đường/dẫn/tới/app.db" autocomplete="off" bind:value={form.database} />
         </div>
-        <Button variant="outline" class="h-10 px-4" disabled={busy} onclick={chooseFile}>Chọn file…</Button>
+        <Button variant="outline" class="h-[52px] px-6 text-base" disabled={busy} onclick={chooseFile}>Chọn file…</Button>
       </div>
     {:else if form.driver}
-      <div class="grid grid-cols-[3fr_1fr] gap-3">
+      <div class="grid grid-cols-[3fr_1fr] gap-4">
         <div class="flex flex-col gap-1.5">
-          <Label for="host">Host</Label>
+          <Label for="host" class="text-subtext text-[15px]">Host</Label>
           <Input id="host" class={field} placeholder="localhost" autocomplete="off" bind:value={form.host} />
         </div>
         <div class="flex flex-col gap-1.5">
-          <Label for="port">Port</Label>
+          <Label for="port" class="text-subtext text-[15px]">Port</Label>
           <Input
             id="port"
             class={field}
@@ -174,13 +175,13 @@
         </div>
       </div>
 
-      <div class="grid grid-cols-2 gap-3">
+      <div class="grid grid-cols-2 gap-4">
         <div class="flex flex-col gap-1.5">
-          <Label for="user">User</Label>
+          <Label for="user" class="text-subtext text-[15px]">User</Label>
           <Input id="user" class={field} autocomplete="off" bind:value={form.user} />
         </div>
         <div class="flex flex-col gap-1.5">
-          <Label for="password">Mật khẩu</Label>
+          <Label for="password" class="text-subtext text-[15px]">Mật khẩu</Label>
           <Input
             id="password"
             type="password"
@@ -191,7 +192,7 @@
           />
         </div>
         <div class="flex flex-col gap-1.5">
-          <Label for="database">Database</Label>
+          <Label for="database" class="text-subtext text-[15px]">Database</Label>
           <Input id="database" class={field} placeholder="tên database" autocomplete="off" bind:value={form.database} />
         </div>
         <SelectField
@@ -203,7 +204,7 @@
         />
       </div>
 
-      <Label class="min-h-8 gap-2.5 font-normal">
+      <Label class="text-subtext min-h-11 gap-2.5 text-base font-normal">
         <Checkbox bind:checked={() => !form.ask_password, (v) => (form.ask_password = !v)} />
         Lưu mật khẩu
       </Label>
@@ -211,23 +212,23 @@
 
     <p
       role="status"
-      class={["text-xs wrap-anywhere empty:hidden", status.ok ? "text-success" : "text-destructive"]}
+      class={["text-[15px] wrap-anywhere empty:hidden", status.ok ? "text-success" : "text-destructive"]}
     >{status.text}</p>
 
     <div class="flex items-center gap-2 border-t pt-4">
-      <Button variant="outline" class="h-10 px-4" disabled={busy || !form.driver} onclick={test}>Kiểm tra kết nối</Button>
+      <Button variant="outline" class="h-[52px] px-6 text-base" disabled={busy || !form.driver} onclick={test}>Kiểm tra kết nối</Button>
       {#if form.id}
         <AlertDialog.Root>
           <AlertDialog.Trigger>
             {#snippet child({ props })}
-              <Button {...props} variant="destructive" class="h-10 px-4" disabled={busy}>Xoá</Button>
+              <Button {...props} variant="destructive" class="h-[52px] px-6 text-base" disabled={busy}>Xoá</Button>
             {/snippet}
           </AlertDialog.Trigger>
           <AlertDialog.Content>
             <AlertDialog.Header>
               <AlertDialog.Title>Xoá kết nối này?</AlertDialog.Title>
               <AlertDialog.Description>
-                Cấu hình và mật khẩu đã lưu của “{connections.selected?.name}” sẽ bị xoá. Dữ liệu trong database không bị ảnh hưởng.
+                Cấu hình, mật khẩu và các query đã lưu của “{connections.selected?.name}” sẽ bị xoá. Dữ liệu trong database không bị ảnh hưởng.
               </AlertDialog.Description>
             </AlertDialog.Header>
             <AlertDialog.Footer>
@@ -238,8 +239,8 @@
         </AlertDialog.Root>
       {/if}
       <span class="flex-1"></span>
-      <Button type="submit" class="h-10 px-4 font-semibold" disabled={busy || !form.driver}>Kết nối</Button>
-      <Button variant="outline" class="h-10 px-4" disabled={busy || !form.driver} onclick={save}>Lưu</Button>
+      <Button type="submit" class="h-[52px] px-6 text-base font-semibold" disabled={busy || !form.driver}>Kết nối</Button>
+      <Button variant="outline" class="h-[52px] px-6 text-base" disabled={busy || !form.driver} onclick={save}>Lưu</Button>
     </div>
   </div>
 </form>

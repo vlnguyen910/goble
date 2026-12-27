@@ -28,11 +28,12 @@ type ConnForm struct {
 
 type ConnectionService struct {
 	store    *storage.Store
+	queries  *storage.QueryStore
 	sessions *Sessions
 }
 
-func NewConnectionService(s *storage.Store, p *Sessions) *ConnectionService {
-	return &ConnectionService{store: s, sessions: p}
+func NewConnectionService(s *storage.Store, q *storage.QueryStore, p *Sessions) *ConnectionService {
+	return &ConnectionService{store: s, queries: q, sessions: p}
 }
 
 func (s *ConnectionService) List() ([]storage.SavedConn, error) {
@@ -127,7 +128,10 @@ func (s *ConnectionService) Delete(id string) error {
 	if err := s.sessions.Disconnect(id); err != nil {
 		return err
 	}
-	return s.store.Delete(id)
+	if err := s.store.Delete(id); err != nil {
+		return err
+	}
+	return s.queries.DeleteForConn(id)
 }
 
 func (s *ConnectionService) resolve(f ConnForm) (connstr.ConnConfig, error) {

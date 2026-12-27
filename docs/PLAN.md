@@ -18,7 +18,7 @@ MVP 1.0 dự kiến hoàn thành trong khoảng 3 đến 5 tháng, qua 7 phase (
 | 2 | Schema và data grid | Sidebar schema, grid phân trang, lọc, sắp xếp | Xong phần chính |
 | 3 | Điều hướng FK | Panel có breadcrumb, đi nhiều cấp | Xong phần chính |
 | 4 | Chỉnh sửa dữ liệu | Sửa ô trực tiếp, lưu trong transaction hoặc hủy | Xong |
-| 5 | SQL editor và xuất dữ liệu | Autocomplete, lịch sử query, xuất CSV/JSON | Chưa |
+| 5 | SQL editor và xuất dữ liệu | Autocomplete, query đã lưu, xuất CSV/JSON | Xong |
 | 6 | Ổn định và phát hành | Bản 1.0 đã ký số cho 3 OS | Chưa |
 | 7 | Mở rộng | SSH tunnel, SQL Server, MongoDB, Redis, ERD, schema diff | Sau 1.0 |
 
@@ -107,7 +107,7 @@ Chia làm hai phần:
 
 Quyết định:
 - Câu `UPDATE`/`DELETE` lọc theo PK và kiểm tra mỗi câu ảnh hưởng đúng 1 dòng; nếu không thì rollback cả transaction
-- Không có bước xem trước SQL. Sau khi có màn Query (Phase 5): copy SQL của các thay đổi đang chờ sang màn Query, với giá trị đã điền sẵn cho dễ đọc
+- Không có bước xem trước SQL. Nút "Xem SQL" mở SQL của các thay đổi đang chờ trong màn Query, với giá trị đã điền sẵn cho dễ đọc
 - Kết nối gắn tag `production` mặc định chỉ đọc, có nút cho phép sửa theo từng phiên. Go core chặn ghi, không chỉ UI: `ApplyChanges` từ chối, `RunQuery` chạy ở session read-only của DB
 - Nhân bản dòng dùng `INSERT … SELECT` để DB tự copy (giữ đúng binary, array, timestamp). PK một cột để DB tự sinh, PK nhiều cột được điền sẵn để sửa; bỏ qua generated column
 - Đóng tab hoặc đổi kết nối khi còn thay đổi chưa lưu thì hỏi trước
@@ -117,9 +117,16 @@ Xong khi: lưu thay đổi chạy trong một transaction và báo đúng số t
 ### Phase 5: SQL editor và xuất dữ liệu
 Mục tiêu: làm được việc hằng ngày mà không cần mở tool khác.
 - CodeMirror 6, autocomplete theo schema (bảng, cột, alias)
-- Chạy câu đang chọn hoặc toàn bộ, kết quả hiện trong các tab
-- Lịch sử query, query yêu thích, phím tắt
+- Chạy câu đang chọn hoặc toàn bộ, mỗi câu có kết quả riêng; dừng được query đang chạy
+- Query đã lưu theo từng kết nối (`queries.json`), phím tắt
+- Auto commit hoặc thủ công (Commit/Rollback)
 - Xuất CSV/JSON dạng stream
+
+Quyết định:
+- Bỏ tính năng lịch sử query
+- Mỗi tab query giữ một connection riêng (`db.Session`), nên transaction, `SET` và temp table còn hiệu lực giữa các lần chạy. Đóng tab là rollback và đóng connection
+- Mỗi câu chỉ hiện tối đa 500 dòng đầu; cần đủ thì xuất file
+- Xuất file chạy lại câu lệnh trên một session read-only riêng, nên không ghi được dữ liệu và không thấy thay đổi chưa commit
 
 Xong khi: xuất 1 triệu dòng mà app không bị treo.
 

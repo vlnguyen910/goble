@@ -67,23 +67,6 @@ func (s *DatabaseService) ListColumns(ctx context.Context, id, schema, table str
 	return conn.Columns(ctx, schema, table)
 }
 
-func (s *DatabaseService) RunQuery(ctx context.Context, id, sql string, limit int) (QueryResult, error) {
-	if limit <= 0 {
-		limit = defaultLimit
-	}
-
-	conn, err := s.sessions.Connect(ctx, id)
-	if err != nil {
-		return QueryResult{}, err
-	}
-
-	query := conn.Query
-	if s.sessions.ReadOnly(id) {
-		query = conn.QueryReadOnly
-	}
-	return collectRows(ctx, query, sql, nil, limit)
-}
-
 func (s *DatabaseService) FetchTablePage(ctx context.Context, id string, b db.Browse) (TablePage, error) {
 	if b.Limit <= 0 {
 		b.Limit = defaultLimit
@@ -192,7 +175,12 @@ func (s *DatabaseService) fetchPage(ctx context.Context, id string, b db.Browse,
 		return TablePage{}, err
 	}
 
-	res, err := collectRows(ctx, conn.Query, q.Rows, q.Args, b.Limit)
+	rows, err := conn.Query(ctx, q.Rows, q.Args...)
+	if err != nil {
+		return TablePage{}, err
+	}
+	defer rows.Close()
+	res, err := collectRows(rows, b.Limit)
 	if err != nil {
 		return TablePage{}, err
 	}
@@ -210,15 +198,7 @@ func (s *DatabaseService) fetchPage(ctx context.Context, id string, b db.Browse,
 	return page, nil
 }
 
-type queryFunc func(ctx context.Context, sql string, args ...any) (db.Rows, error)
-
-func collectRows(ctx context.Context, query queryFunc, sql string, args []any, limit int) (QueryResult, error) {
-	rows, err := query(ctx, sql, args...)
-	if err != nil {
-		return QueryResult{}, err
-	}
-	defer rows.Close()
-
+func collectRows(rows db.Rows, limit int) (QueryResult, error) {
 	res := QueryResult{Columns: rows.Columns(), Rows: [][]any{}}
 	for rows.Next() {
 		if len(res.Rows) == limit {

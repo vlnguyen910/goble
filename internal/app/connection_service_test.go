@@ -296,7 +296,7 @@ func TestConnectWithoutSaving(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.dbs.RunQuery(ctx, id, "SELECT 1", 0); err != nil {
+	if _, err := e.runQuery(ctx, id, "SELECT 1", 0); err != nil {
 		t.Errorf("query on unsaved connection: %v", err)
 	}
 	list, err := e.conns.List()
@@ -310,7 +310,7 @@ func TestConnectWithoutSaving(t *testing.T) {
 	if err := e.conns.Disconnect(id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.dbs.RunQuery(ctx, id, "SELECT 1", 0); !errors.Is(err, storage.ErrNotFound) {
+	if _, err := e.runQuery(ctx, id, "SELECT 1", 0); !errors.Is(err, storage.ErrNotFound) {
 		t.Errorf("query after Disconnect: err = %v, want storage.ErrNotFound", err)
 	}
 }

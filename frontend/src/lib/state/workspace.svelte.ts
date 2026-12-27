@@ -215,7 +215,7 @@ export class TableTab {
 
   addRow() {
     this.#touch();
-    this.added.unshift({ source: null, base: [], values: {} });
+    this.added.push({ source: null, base: [], values: {} });
   }
 
   duplicateRow(row: unknown[]) {
@@ -229,7 +229,7 @@ export class TableTab {
       else delete values[name];
     }
     this.#touch();
-    this.added.unshift({ source, base: row, values });
+    this.added.push({ source, base: row, values });
   }
 
   setAddedCell(added: AddedRow, col: number, value: string | null) {
@@ -272,15 +272,19 @@ export class TableTab {
         ? { kind: ChangeKind.ChangeDelete, key: p.key, values: null }
         : { kind: ChangeKind.ChangeUpdate, key: p.key, values: p.values },
     );
-    const added = this.added.toReversed();
-    const copies = added
+    const copies = this.added
       .filter((a) => a.source)
       .map((a) => ({ kind: ChangeKind.ChangeCopy, key: a.source, values: a.values }));
-    const inserts = added
+    const inserts = this.added
       .filter((a) => !a.source)
       .map((a) => ({ kind: ChangeKind.ChangeInsert, key: null, values: a.values }));
     // Copies read their source row from the database, so they must run before it is edited or deleted.
     return [...copies, ...edits, ...inserts];
+  }
+
+  async previewChanges(): Promise<string> {
+    const stmts = await DatabaseService.PreviewChanges(this.connId, this.schema, this.table, this.changes());
+    return (stmts ?? []).join("\n");
   }
 
   async saveChanges() {
@@ -318,6 +322,10 @@ export class TableTab {
   }
 }
 
+export type View = "database" | "query";
+
+export type Confirm = { title: string; lines: string[]; action: string; cancel: string; run: () => void };
+
 class Workspace {
   session: ActiveSession | null = $state.raw(null);
   writable = $state(false);
@@ -325,7 +333,8 @@ class Workspace {
   tabs: TableTab[] = $state([]);
   activeKey = $state("");
   search = $state("");
-  discard: { count: number; run: () => void } | null = $state.raw(null);
+  view: View = $state("database");
+  confirm: Confirm | null = $state.raw(null);
   error = $state("");
 
   active = $derived(this.tabs.find((t) => t.key === this.activeKey));
@@ -338,7 +347,8 @@ class Workspace {
     this.tabs = [];
     this.activeKey = "";
     this.search = "";
-    this.discard = null;
+    this.view = "database";
+    this.confirm = null;
     this.error = "";
     try {
       const names = (await DatabaseService.ListSchemas(session.id)) ?? [];
@@ -363,15 +373,19 @@ class Workspace {
     }
   }
 
-  guardChanges(tabs: TableTab[], run: () => void) {
+  unsaved(tabs = this.tabs): string[] {
     const count = tabs.reduce((n, t) => n + t.changeCount, 0);
-    if (count) this.discard = { count, run };
+    return count ? [`${count} thay đổi chưa được lưu vào database sẽ bị mất.`] : [];
+  }
+
+  confirmLoss(lines: string[], run: () => void) {
+    if (lines.length) this.confirm = { title: "Bỏ thay đổi chưa lưu?", lines, action: "Bỏ thay đổi", cancel: "Quay lại", run };
     else run();
   }
 
-  confirmDiscard() {
-    const run = this.discard?.run;
-    this.discard = null;
+  acceptConfirm() {
+    const run = this.confirm?.run;
+    this.confirm = null;
     run?.();
   }
 
@@ -406,10 +420,7 @@ class Workspace {
   }
 
   closeTab(key: string) {
-    this.guardChanges(
-      this.tabs.filter((t) => t.key === key),
-      () => this.#removeTab(key),
-    );
+    this.confirmLoss(this.unsaved(this.tabs.filter((t) => t.key === key)), () => this.#removeTab(key));
   }
 
   #removeTab(key: string) {

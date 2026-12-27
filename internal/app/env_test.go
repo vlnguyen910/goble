@@ -1,6 +1,8 @@
 package app_test
 
 import (
+	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 
@@ -17,6 +19,7 @@ type env struct {
 	sessions *app.Sessions
 	conns    *app.ConnectionService
 	dbs      *app.DatabaseService
+	queries  *app.QueryService
 }
 
 func newEnv(t *testing.T) *env {
@@ -24,6 +27,7 @@ func newEnv(t *testing.T) *env {
 	dir := t.TempDir()
 	mem := keychain.NewMemory()
 	store := storage.New(filepath.Join(dir, "connections.json"), mem)
+	saved := storage.NewQueryStore(filepath.Join(dir, "queries.json"))
 	sessions := app.NewSessions(store)
 	t.Cleanup(func() { sessions.DisconnectAll() })
 	return &env{
@@ -31,9 +35,22 @@ func newEnv(t *testing.T) *env {
 		store:    store,
 		secrets:  mem,
 		sessions: sessions,
-		conns:    app.NewConnectionService(store, sessions),
+		conns:    app.NewConnectionService(store, saved, sessions),
 		dbs:      app.NewDatabaseService(sessions),
+		queries:  app.NewQueryService(store, saved, sessions),
 	}
+}
+
+func (e *env) runQuery(ctx context.Context, id, sql string, limit int) (app.StatementResult, error) {
+	res, err := e.queries.RunScript(ctx, id, "test", sql, app.RunOptions{Limit: limit})
+	if err != nil {
+		return app.StatementResult{}, err
+	}
+	last := res.Statements[len(res.Statements)-1]
+	if last.Error != "" {
+		return last, errors.New(last.Error)
+	}
+	return last, nil
 }
 
 func (e *env) sqliteForm(name string) app.ConnForm {

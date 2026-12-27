@@ -3,12 +3,8 @@ package storage
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"slices"
 	"sync"
 
@@ -189,61 +185,9 @@ func (s *Store) Delete(id string) error {
 	return nil
 }
 
-func (s *Store) load() ([]SavedConn, error) {
-	data, err := os.ReadFile(s.path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("storage: read %s: %w", s.path, err)
-	}
-	if len(data) == 0 {
-		return nil, nil
-	}
+func (s *Store) load() ([]SavedConn, error) { return readList[SavedConn](s.path) }
 
-	var conns []SavedConn
-	if err := json.Unmarshal(data, &conns); err != nil {
-		return nil, fmt.Errorf("storage: parse %s: %w", s.path, err)
-	}
-	return conns, nil
-}
-
-func (s *Store) write(conns []SavedConn) error {
-	if conns == nil {
-		conns = []SavedConn{}
-	}
-	data, err := json.MarshalIndent(conns, "", "  ")
-	if err != nil {
-		return fmt.Errorf("storage: encode connections: %w", err)
-	}
-
-	dir := filepath.Dir(s.path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("storage: create %s: %w", dir, err)
-	}
-
-	tmp, err := os.CreateTemp(dir, "connections-*.tmp")
-	if err != nil {
-		return fmt.Errorf("storage: create temp file: %w", err)
-	}
-	defer os.Remove(tmp.Name())
-
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return fmt.Errorf("storage: write temp file: %w", err)
-	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		return fmt.Errorf("storage: sync temp file: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("storage: close temp file: %w", err)
-	}
-	if err := os.Rename(tmp.Name(), s.path); err != nil {
-		return fmt.Errorf("storage: replace %s: %w", s.path, err)
-	}
-	return nil
-}
+func (s *Store) write(conns []SavedConn) error { return writeList(s.path, conns) }
 
 func indexOf(conns []SavedConn, id string) int {
 	return slices.IndexFunc(conns, func(c SavedConn) bool { return c.ID == id })

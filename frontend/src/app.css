@@ -28,9 +28,11 @@
   --blue: #89b4fa;
   --yellow: #f9e2af;
   --peach: #fab387;
+  --teal: #94e2d5;
   --hover: #262637;
   --link-surface: #25293c;
   --pending-surface: #3a3038;
+  --added-surface: #26332f;
 
   --radius: 0.5rem;
 }
@@ -73,6 +75,7 @@
   --color-key: var(--yellow);
   --color-warning: var(--peach);
   --color-pending: var(--pending-surface);
+  --color-added: var(--added-surface);
 }
 
 @layer base {

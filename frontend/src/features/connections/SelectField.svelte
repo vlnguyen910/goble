@@ -17,9 +17,9 @@
 </script>
 
 <div class="flex flex-col gap-1.5">
-  <Label for={id}>{label}</Label>
+  <Label for={id} class="text-subtext text-[15px]">{label}</Label>
   <Select.Root type="single" bind:value={() => value, onchange}>
-    <Select.Trigger {id} class="bg-card dark:bg-card w-full font-mono text-[13px] data-[size=default]:h-10">
+    <Select.Trigger {id} class="bg-card dark:bg-card w-full px-4 font-mono text-base data-[size=default]:h-[54px]">
       <span class={value ? "" : "text-muted-foreground"}>{current}</span>
     </Select.Trigger>
     <Select.Content>

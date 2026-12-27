@@ -3,8 +3,6 @@ package sqlrows
 import (
 	"context"
 	"database/sql"
-	"database/sql/driver"
-	"errors"
 	"strings"
 
 	"github.com/vlnguyen910/goble/internal/db"
@@ -43,30 +41,6 @@ func Query(ctx context.Context, q Queryer, query string, args ...any) (db.Rows, 
 		out.binary = append(out.binary, strings.Contains(name, "BLOB") || strings.Contains(name, "BINARY"))
 	}
 	return out, nil
-}
-
-func QueryGuarded(ctx context.Context, d *sql.DB, enable, disable, query string, args ...any) (db.Rows, error) {
-	c, err := d.Conn(ctx)
-	if err != nil {
-		return nil, err
-	}
-	release := func() error {
-		_, err := c.ExecContext(context.WithoutCancel(ctx), disable)
-		if err != nil {
-			// Returning ErrBadConn from Raw keeps a still-guarded connection out of the pool.
-			c.Raw(func(any) error { return driver.ErrBadConn })
-			return nil
-		}
-		return c.Close()
-	}
-	if _, err := c.ExecContext(ctx, enable); err != nil {
-		return nil, errors.Join(err, release())
-	}
-	r, err := Query(ctx, c, query, args...)
-	if err != nil {
-		return nil, errors.Join(err, release())
-	}
-	return db.WithCleanup(r, release), nil
 }
 
 func (r *rows) Columns() []db.Column { return r.columns }

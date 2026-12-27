@@ -37,14 +37,16 @@ func run() error {
 		return err
 	}
 	store := storage.New(filepath.Join(dir, appName, "connections.json"), secrets)
+	queries := storage.NewQueryStore(filepath.Join(dir, appName, "queries.json"))
 	sessions := app.NewSessions(store)
 	defer sessions.DisconnectAll()
 
 	wapp := application.New(application.Options{
 		Name: appName,
 		Services: []application.Service{
-			application.NewService(app.NewConnectionService(store, sessions)),
+			application.NewService(app.NewConnectionService(store, queries, sessions)),
 			application.NewService(app.NewDatabaseService(sessions)),
+			application.NewService(app.NewQueryService(store, queries, sessions)),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),

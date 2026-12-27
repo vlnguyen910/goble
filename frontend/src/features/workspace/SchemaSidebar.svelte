@@ -2,34 +2,20 @@
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Table2 from "@lucide/svelte/icons/table-2";
-  import { connections, type ActiveSession } from "$lib/state/connections.svelte";
+  import type { ActiveSession } from "$lib/state/connections.svelte";
   import { workspace } from "$lib/state/workspace.svelte";
-  import { drivers } from "../connections/form";
+  import ConnectionFooter from "./ConnectionFooter.svelte";
 
   let { session }: { session: ActiveSession } = $props();
 
   const query = $derived(workspace.search.trim().toLowerCase());
-  const target = $derived(session.driver === "sqlite" ? session.database.split(/[\\/]/).pop() : session.host);
 
   const row =
     "focus-visible:outline-ring flex h-8 w-full items-center gap-2 rounded-md px-2 text-left focus-visible:outline-2";
 </script>
 
-<aside aria-label="Schema" class="bg-card border-border flex w-60 flex-none flex-col gap-2.5 border-r p-3">
-  <button
-    type="button"
-    title="Đổi kết nối"
-    class="border-input bg-background focus-visible:outline-ring flex h-[46px] items-center gap-2.5 rounded-lg border px-2.5 text-left focus-visible:outline-2"
-    onclick={() => workspace.guardChanges(workspace.tabs, () => connections.disconnect())}
-  >
-    <span aria-hidden="true" class="bg-success size-2 flex-none rounded-full"></span>
-    <span class="flex min-w-0 flex-1 flex-col">
-      <span class="truncate font-semibold">{session.name}</span>
-      <span class="text-faint truncate text-[11px]">{[drivers[session.driver], target].filter(Boolean).join(" · ")}</span>
-    </span>
-    <ChevronDown size={15} strokeWidth={1.8} aria-hidden="true" />
-  </button>
-
+<aside aria-label="Schema" class="bg-card border-border flex w-60 flex-none flex-col border-r">
+  <div class="flex min-h-0 flex-1 flex-col gap-2.5 p-3">
   <input
     type="search"
     aria-label="Tìm bảng"
@@ -95,4 +81,6 @@
       {/if}
     {/each}
   </ul>
+  </div>
+  <ConnectionFooter {session} />
 </aside>
