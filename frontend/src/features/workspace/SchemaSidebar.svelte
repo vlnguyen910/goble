@@ -20,7 +20,7 @@
     type="button"
     title="Đổi kết nối"
     class="border-input bg-background focus-visible:outline-ring flex h-[46px] items-center gap-2.5 rounded-lg border px-2.5 text-left focus-visible:outline-2"
-    onclick={() => connections.disconnect()}
+    onclick={() => workspace.guardChanges(workspace.tabs, () => connections.disconnect())}
   >
     <span aria-hidden="true" class="bg-success size-2 flex-none rounded-full"></span>
     <span class="flex min-w-0 flex-1 flex-col">

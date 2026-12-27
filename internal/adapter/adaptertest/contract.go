@@ -2,6 +2,7 @@ package adaptertest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"testing"
@@ -27,6 +28,12 @@ var ddl = []string{
 		tenant_id INTEGER,
 		account_id INTEGER,
 		CONSTRAINT invoices_account_fk FOREIGN KEY (tenant_id, account_id) REFERENCES accounts(tenant_id, id))`,
+	`CREATE TABLE items (
+		id INTEGER PRIMARY KEY,
+		qty INTEGER DEFAULT 1,
+		label VARCHAR(5),
+		doubled INTEGER GENERATED ALWAYS AS (qty * 2) STORED)`,
+	`INSERT INTO items (id, qty, label) VALUES (1, 4, 'abc')`,
 	`INSERT INTO users (id, name) VALUES (1, 'ann'), (2, 'bob')`,
 }
 
@@ -360,6 +367,100 @@ func Run(t *testing.T, conn db.Conn, schema string) {
 			t.Fatalf("delete did not remove the row: %v", got)
 		}
 	})
+
+	t.Run("Inserts", func(t *testing.T) { runInserts(t, conn, schema) })
+	t.Run("ReadOnly", func(t *testing.T) { runReadOnly(t, conn) })
+}
+
+func runInserts(t *testing.T, conn db.Conn, schema string) {
+	ctx := context.Background()
+	cols, err := conn.Columns(ctx, schema, "items")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cols) != 4 {
+		t.Fatalf("got %d columns, want 4: %+v", len(cols), cols)
+	}
+	for _, c := range cols {
+		if c.Generated != (c.Name == "doubled") {
+			t.Errorf("column %s: Generated = %v", c.Name, c.Generated)
+		}
+	}
+
+	str := func(v string) *string { return &v }
+	source := map[string]string{"id": "1"}
+	tests := []struct {
+		name   string
+		change db.Change
+		id     int
+		want   string
+	}{
+		{"insert uses defaults", db.Change{Kind: db.ChangeInsert, Values: map[string]*string{"id": str("20")}}, 20, "[1 <nil> 2]"},
+		{"insert", db.Change{Kind: db.ChangeInsert, Values: map[string]*string{"id": str("21"), "qty": str("3"), "label": nil}}, 21, "[3 <nil> 6]"},
+		{"copy", db.Change{Kind: db.ChangeCopy, Key: source, Values: map[string]*string{"id": str("22")}}, 22, "[4 abc 8]"},
+		{"copy with override", db.Change{Kind: db.ChangeCopy, Key: source, Values: map[string]*string{"id": str("23"), "qty": str("5"), "label": nil}}, 23, "[5 <nil> 10]"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			st, err := conn.Dialect().BuildChange(schema, "items", tt.change, cols)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tx, err := conn.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tx.Rollback(ctx)
+			n, err := tx.Exec(ctx, st.SQL, st.Args...)
+			if err != nil {
+				t.Fatalf("%s: %v", st.SQL, err)
+			}
+			if n != 1 {
+				t.Errorf("%s: %d rows affected, want 1", st.SQL, n)
+			}
+			if err := tx.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			got := queryAll(t, conn, fmt.Sprintf("SELECT qty, label, doubled FROM items WHERE id = %d", tt.id), nil)
+			if len(got) != 1 || fmt.Sprint(got[0]) != tt.want {
+				t.Errorf("row = %v, want %s", got, tt.want)
+			}
+		})
+	}
+}
+
+func runReadOnly(t *testing.T, conn db.Conn) {
+	ctx := context.Background()
+	run := func(sql string) error {
+		rows, err := conn.QueryReadOnly(ctx, sql)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+		}
+		return errors.Join(rows.Err(), rows.Close())
+	}
+	for range 2 {
+		if err := run("SELECT id FROM users"); err != nil {
+			t.Fatalf("read: %v", err)
+		}
+		for _, sql := range []string{
+			"DELETE FROM items",
+			"UPDATE items SET qty = 0",
+			"CREATE TABLE sneaky (id INTEGER)",
+		} {
+			if err := run(sql); err == nil {
+				t.Errorf("%s: should be rejected", sql)
+			}
+		}
+	}
+	if got := queryAll(t, conn, "SELECT qty FROM items WHERE id = 1", nil); len(got) != 1 || fmt.Sprint(got[0][0]) != "4" {
+		t.Errorf("row changed by a read-only query: %v", got)
+	}
+	queryAll(t, conn, "UPDATE items SET label = 'rw' WHERE id = 1", nil)
+	if got := queryAll(t, conn, "SELECT label FROM items WHERE id = 1", nil); fmt.Sprint(got[0][0]) != "rw" {
+		t.Errorf("connection is still read-only afterwards: %v", got)
+	}
 }
 
 func queryAll(t *testing.T, conn db.Conn, sql string, args []any) [][]any {

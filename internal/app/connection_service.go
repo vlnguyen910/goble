@@ -80,10 +80,14 @@ func (s *ConnectionService) Connect(ctx context.Context, f ConnForm) (string, er
 	if id == "" {
 		id = "unsaved-" + rand.Text()
 	}
-	if err := s.sessions.ConnectWith(ctx, id, cfg); err != nil {
+	if err := s.sessions.ConnectWith(ctx, id, cfg, f.Env == storage.EnvProduction); err != nil {
 		return "", err
 	}
 	return id, nil
+}
+
+func (s *ConnectionService) SetReadOnly(id string, readOnly bool) error {
+	return s.sessions.SetReadOnly(id, readOnly)
 }
 
 func (s *ConnectionService) Disconnect(id string) error {

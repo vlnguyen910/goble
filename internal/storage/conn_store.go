@@ -21,6 +21,8 @@ var (
 	ErrPasswordRequired = errors.New("password required")
 )
 
+const EnvProduction = "production"
+
 type SavedConn struct {
 	ID       string            `json:"id"`
 	Name     string            `json:"name"`
@@ -104,6 +106,21 @@ func (s *Store) Save(c SavedConn, password string) (SavedConn, error) {
 		return SavedConn{}, err
 	}
 	return c, nil
+}
+
+func (s *Store) Get(id string) (SavedConn, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	conns, err := s.load()
+	if err != nil {
+		return SavedConn{}, err
+	}
+	i := indexOf(conns, id)
+	if i < 0 {
+		return SavedConn{}, fmt.Errorf("%w: %s", ErrNotFound, id)
+	}
+	return conns[i], nil
 }
 
 func (s *Store) Config(id string) (connstr.ConnConfig, error) {

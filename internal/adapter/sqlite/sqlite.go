@@ -54,6 +54,11 @@ func (c *conn) Query(ctx context.Context, query string, args ...any) (db.Rows, e
 	return sqlrows.Query(ctx, c.db, query, args...)
 }
 
+// The driver ignores sql.TxOptions.ReadOnly, so writes are blocked with a pragma.
+func (c *conn) QueryReadOnly(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	return sqlrows.QueryGuarded(ctx, c.db, "PRAGMA query_only = ON", "PRAGMA query_only = OFF", query, args...)
+}
+
 func (c *conn) Schemas(ctx context.Context) ([]string, error) {
 	rows, err := c.db.QueryContext(ctx, "PRAGMA database_list")
 	if err != nil {
@@ -94,13 +99,16 @@ func (c *conn) Tables(ctx context.Context, schema string) ([]db.Table, error) {
 	return tables, rows.Err()
 }
 
+// PRAGMA table_xinfo reports 1 for hidden virtual-table columns, 2 and 3 for generated columns.
+const hiddenVirtualTable = 1
+
 type tableInfo struct {
 	db.Column
 	pk int
 }
 
 func (c *conn) tableInfo(ctx context.Context, schema, table string) ([]tableInfo, error) {
-	rows, err := c.db.QueryContext(ctx, fmt.Sprintf("PRAGMA %s.table_info(%s)", quote(schema), quote(table)))
+	rows, err := c.db.QueryContext(ctx, fmt.Sprintf("PRAGMA %s.table_xinfo(%s)", quote(schema), quote(table)))
 	if err != nil {
 		return nil, err
 	}
@@ -115,15 +123,20 @@ func (c *conn) tableInfo(ctx context.Context, schema, table string) ([]tableInfo
 			notNull int
 			dflt    sql.NullString
 			pk      int
+			hidden  int
 		)
-		if err := rows.Scan(&cid, &name, &typ, &notNull, &dflt, &pk); err != nil {
+		if err := rows.Scan(&cid, &name, &typ, &notNull, &dflt, &pk, &hidden); err != nil {
 			return nil, err
 		}
+		if hidden == hiddenVirtualTable {
+			continue
+		}
 		col := db.Column{
-			Name:     name,
-			Type:     typ,
-			Nullable: notNull == 0 && pk == 0,
-			IsPK:     pk > 0,
+			Name:      name,
+			Type:      typ,
+			Nullable:  notNull == 0 && pk == 0,
+			IsPK:      pk > 0,
+			Generated: hidden > hiddenVirtualTable,
 		}
 		if dflt.Valid {
 			col.Default = &dflt.String

@@ -52,6 +52,44 @@ func TestBuildChange(t *testing.T) {
 			preview: `DELETE FROM "public"."accounts" WHERE "tenant" = 2 AND "id" = 1`,
 			args:    []any{"2", "1"},
 		},
+		{
+			name:    "insert",
+			d:       DialectPostgres,
+			table:   "users",
+			cols:    users,
+			change:  Change{Kind: ChangeInsert, Values: map[string]*string{"note": nil, "name": ptr("an")}},
+			sql:     `INSERT INTO "public"."users" ("name", "note") VALUES ($1, NULL)`,
+			preview: `INSERT INTO "public"."users" ("name", "note") VALUES ('an', NULL)`,
+			args:    []any{"an"},
+		},
+		{
+			name:    "insert defaults",
+			d:       DialectPostgres,
+			table:   "users",
+			cols:    users,
+			change:  Change{Kind: ChangeInsert},
+			sql:     `INSERT INTO "public"."users" DEFAULT VALUES`,
+			preview: `INSERT INTO "public"."users" DEFAULT VALUES`,
+		},
+		{
+			name:    "insert defaults mysql",
+			d:       DialectMySQL,
+			table:   "users",
+			cols:    users,
+			change:  Change{Kind: ChangeInsert},
+			sql:     "INSERT INTO `public`.`users` () VALUES ()",
+			preview: "INSERT INTO `public`.`users` () VALUES ()",
+		},
+		{
+			name:    "copy leaves the primary key to the database",
+			d:       DialectPostgres,
+			table:   "users",
+			cols:    users,
+			change:  Change{Kind: ChangeCopy, Key: map[string]string{"id": "7"}, Values: map[string]*string{"name": ptr("an")}},
+			sql:     `INSERT INTO "public"."users" ("name", "note") SELECT $1, "note" FROM "public"."users" WHERE "id" = $2`,
+			preview: `INSERT INTO "public"."users" ("name", "note") SELECT 'an', "note" FROM "public"."users" WHERE "id" = 7`,
+			args:    []any{"an", "7"},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -87,7 +125,11 @@ func TestBuildChangeRejectsInvalidInput(t *testing.T) {
 		{"missing key", users, Change{Kind: ChangeDelete}, nil},
 		{"wrong key column", users, Change{Kind: ChangeDelete, Key: map[string]string{"name": "x"}}, nil},
 		{"extra key column", users, Change{Kind: ChangeDelete, Key: map[string]string{"id": "1", "name": "x"}}, nil},
-		{"unknown kind", users, Change{Kind: "insert", Key: key}, nil},
+		{"unknown kind", users, Change{Kind: "upsert", Key: key}, nil},
+		{"insert with key", users, Change{Kind: ChangeInsert, Key: key}, nil},
+		{"insert unknown column", users, Change{Kind: ChangeInsert, Values: map[string]*string{"nope": ptr("x")}}, ErrUnknownColumn},
+		{"copy without key", users, Change{Kind: ChangeCopy}, nil},
+		{"copy with nothing to copy", []Column{{Name: "id", IsPK: true}}, Change{Kind: ChangeCopy, Key: key}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

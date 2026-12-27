@@ -18,6 +18,7 @@ const (
 
 var (
 	ErrTableNotFound = errors.New("table not found")
+	ErrReadOnly      = errors.New("connection is read-only")
 	ErrRowNotMatched = errors.New("row no longer matches its primary key")
 )
 
@@ -76,7 +77,11 @@ func (s *DatabaseService) RunQuery(ctx context.Context, id, sql string, limit in
 		return QueryResult{}, err
 	}
 
-	return collectRows(ctx, conn, sql, nil, limit)
+	query := conn.Query
+	if s.sessions.ReadOnly(id) {
+		query = conn.QueryReadOnly
+	}
+	return collectRows(ctx, query, sql, nil, limit)
 }
 
 func (s *DatabaseService) FetchTablePage(ctx context.Context, id string, b db.Browse) (TablePage, error) {
@@ -114,6 +119,9 @@ func (s *DatabaseService) ApplyChanges(ctx context.Context, id, schema, table st
 	conn, stmts, err := s.buildChanges(ctx, id, schema, table, changes)
 	if err != nil {
 		return 0, err
+	}
+	if s.sessions.ReadOnly(id) {
+		return 0, ErrReadOnly
 	}
 	tx, err := conn.Begin(ctx)
 	if err != nil {
@@ -184,7 +192,7 @@ func (s *DatabaseService) fetchPage(ctx context.Context, id string, b db.Browse,
 		return TablePage{}, err
 	}
 
-	res, err := collectRows(ctx, conn, q.Rows, q.Args, b.Limit)
+	res, err := collectRows(ctx, conn.Query, q.Rows, q.Args, b.Limit)
 	if err != nil {
 		return TablePage{}, err
 	}
@@ -202,8 +210,10 @@ func (s *DatabaseService) fetchPage(ctx context.Context, id string, b db.Browse,
 	return page, nil
 }
 
-func collectRows(ctx context.Context, conn db.Conn, sql string, args []any, limit int) (QueryResult, error) {
-	rows, err := conn.Query(ctx, sql, args...)
+type queryFunc func(ctx context.Context, sql string, args ...any) (db.Rows, error)
+
+func collectRows(ctx context.Context, query queryFunc, sql string, args []any, limit int) (QueryResult, error) {
+	rows, err := query(ctx, sql, args...)
 	if err != nil {
 		return QueryResult{}, err
 	}

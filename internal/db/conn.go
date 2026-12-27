@@ -15,11 +15,12 @@ type Table struct {
 }
 
 type Column struct {
-	Name     string  `json:"name"`
-	Type     string  `json:"type"`
-	Nullable bool    `json:"nullable"`
-	IsPK     bool    `json:"is_pk"`
-	Default  *string `json:"default"`
+	Name      string  `json:"name"`
+	Type      string  `json:"type"`
+	Nullable  bool    `json:"nullable"`
+	IsPK      bool    `json:"is_pk"`
+	Generated bool    `json:"generated"`
+	Default   *string `json:"default"`
 }
 
 type ForeignKey struct {
@@ -38,6 +39,19 @@ type Rows interface {
 	Close() error
 }
 
+type cleanupRows struct {
+	Rows
+	cleanup func() error
+}
+
+func WithCleanup(r Rows, cleanup func() error) Rows {
+	return &cleanupRows{Rows: r, cleanup: cleanup}
+}
+
+func (r *cleanupRows) Close() error {
+	return errors.Join(r.Rows.Close(), r.cleanup())
+}
+
 type Pinger interface {
 	Ping(ctx context.Context) error
 }
@@ -51,6 +65,7 @@ type SchemaReader interface {
 
 type Querier interface {
 	Query(ctx context.Context, sql string, args ...any) (Rows, error)
+	QueryReadOnly(ctx context.Context, sql string, args ...any) (Rows, error)
 }
 
 type Tx interface {

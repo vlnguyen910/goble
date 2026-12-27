@@ -54,6 +54,11 @@ func (c *conn) Query(ctx context.Context, query string, args ...any) (db.Rows, e
 	return sqlrows.Query(ctx, c.db, query, args...)
 }
 
+// DDL commits implicitly and would escape START TRANSACTION READ ONLY, so the whole session is made read-only.
+func (c *conn) QueryReadOnly(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	return sqlrows.QueryGuarded(ctx, c.db, "SET SESSION TRANSACTION READ ONLY", "SET SESSION TRANSACTION READ WRITE", query, args...)
+}
+
 func (c *conn) Schemas(ctx context.Context) ([]string, error) {
 	const q = `SELECT schema_name FROM information_schema.schemata
 		WHERE schema_name NOT IN ('information_schema', 'performance_schema', 'mysql', 'sys')
@@ -97,7 +102,8 @@ func (c *conn) Tables(ctx context.Context, schema string) ([]db.Table, error) {
 }
 
 func (c *conn) Columns(ctx context.Context, schema, table string) ([]db.Column, error) {
-	const q = `SELECT column_name, column_type, is_nullable = 'YES', column_default, column_key = 'PRI'
+	const q = `SELECT column_name, column_type, is_nullable = 'YES', column_default, column_key = 'PRI',
+			extra LIKE '% GENERATED%'
 		FROM information_schema.columns
 		WHERE table_schema = ? AND table_name = ?
 		ORDER BY ordinal_position`
@@ -111,7 +117,7 @@ func (c *conn) Columns(ctx context.Context, schema, table string) ([]db.Column, 
 	for rows.Next() {
 		var col db.Column
 		var dflt sql.NullString
-		if err := rows.Scan(&col.Name, &col.Type, &col.Nullable, &dflt, &col.IsPK); err != nil {
+		if err := rows.Scan(&col.Name, &col.Type, &col.Nullable, &dflt, &col.IsPK, &col.Generated); err != nil {
 			return nil, err
 		}
 		if dflt.Valid {

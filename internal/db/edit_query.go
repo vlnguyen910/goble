@@ -14,6 +14,8 @@ type ChangeKind string
 const (
 	ChangeUpdate ChangeKind = "update"
 	ChangeDelete ChangeKind = "delete"
+	ChangeInsert ChangeKind = "insert"
+	ChangeCopy   ChangeKind = "copy"
 )
 
 var ErrNoPrimaryKey = errors.New("table has no primary key")
@@ -42,8 +44,18 @@ func (d Dialect) BuildChange(schema, table string, c Change, columns []Column) (
 	if len(pk) == 0 {
 		return Statement{}, fmt.Errorf("%w: %s.%s", ErrNoPrimaryKey, schema, table)
 	}
-	if len(c.Key) != len(pk) {
+	if c.Kind == ChangeInsert {
+		if len(c.Key) != 0 {
+			return Statement{}, errors.New("insert does not take a key")
+		}
+	} else if len(c.Key) != len(pk) {
 		return Statement{}, fmt.Errorf("key must name exactly the primary key columns %v", pk)
+	}
+
+	for col := range c.Values {
+		if _, ok := types[col]; !ok {
+			return Statement{}, fmt.Errorf("%w: %s", ErrUnknownColumn, col)
+		}
 	}
 
 	b := &statementBuilder{d: d, types: types}
@@ -55,9 +67,6 @@ func (d Dialect) BuildChange(schema, table string, c Change, columns []Column) (
 		}
 		b.write("UPDATE " + target + " SET ")
 		for i, col := range slices.Sorted(maps.Keys(c.Values)) {
-			if _, ok := types[col]; !ok {
-				return Statement{}, fmt.Errorf("%w: %s", ErrUnknownColumn, col)
-			}
 			if i > 0 {
 				b.write(", ")
 			}
@@ -66,6 +75,13 @@ func (d Dialect) BuildChange(schema, table string, c Change, columns []Column) (
 		}
 	case ChangeDelete:
 		b.write("DELETE FROM " + target)
+	case ChangeInsert:
+		b.insert(target, c.Values, columns)
+		return b.statement(), nil
+	case ChangeCopy:
+		if !b.copyRow(target, c.Values, columns) {
+			return Statement{}, errors.New("copy needs a value for the primary key")
+		}
 	default:
 		return Statement{}, fmt.Errorf("unknown change kind %q", c.Kind)
 	}
@@ -82,7 +98,7 @@ func (d Dialect) BuildChange(schema, table string, c Change, columns []Column) (
 		b.write(d.Ident(col) + " = ")
 		b.value(col, &v)
 	}
-	return Statement{SQL: b.sql.String(), Args: b.args, Preview: b.preview.String()}, nil
+	return b.statement(), nil
 }
 
 type statementBuilder struct {
@@ -91,6 +107,73 @@ type statementBuilder struct {
 	sql     strings.Builder
 	preview strings.Builder
 	args    []any
+}
+
+func (b *statementBuilder) statement() Statement {
+	return Statement{SQL: b.sql.String(), Args: b.args, Preview: b.preview.String()}
+}
+
+func (b *statementBuilder) insert(target string, values map[string]*string, columns []Column) {
+	b.write("INSERT INTO " + target)
+	if len(values) == 0 {
+		if b.d == DialectMySQL {
+			b.write(" () VALUES ()")
+		} else {
+			b.write(" DEFAULT VALUES")
+		}
+		return
+	}
+	var names []string
+	for _, col := range columns {
+		if _, ok := values[col.Name]; ok {
+			names = append(names, col.Name)
+		}
+	}
+	b.columnList(names)
+	b.write(" VALUES (")
+	for i, name := range names {
+		if i > 0 {
+			b.write(", ")
+		}
+		b.value(name, values[name])
+	}
+	b.write(")")
+}
+
+func (b *statementBuilder) copyRow(target string, values map[string]*string, columns []Column) bool {
+	var names []string
+	for _, col := range columns {
+		_, set := values[col.Name]
+		if set || !col.IsPK && !col.Generated {
+			names = append(names, col.Name)
+		}
+	}
+	if len(names) == 0 {
+		return false
+	}
+	b.write("INSERT INTO " + target)
+	b.columnList(names)
+	b.write(" SELECT ")
+	for i, name := range names {
+		if i > 0 {
+			b.write(", ")
+		}
+		if v, ok := values[name]; ok {
+			b.value(name, v)
+		} else {
+			b.write(b.d.Ident(name))
+		}
+	}
+	b.write(" FROM " + target)
+	return true
+}
+
+func (b *statementBuilder) columnList(names []string) {
+	quoted := make([]string, len(names))
+	for i, name := range names {
+		quoted[i] = b.d.Ident(name)
+	}
+	b.write(" (" + strings.Join(quoted, ", ") + ")")
 }
 
 func (b *statementBuilder) write(s string) {

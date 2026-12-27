@@ -358,6 +358,8 @@ Never show a password or password hash in clear text.
 
 **Pending change.** The edited cell gets `pending-surface`, peach text and a 1px inset peach outline. The status bar shows how many changes are waiting, next to "Huỷ tất cả" and "Lưu". After saving it shows how many changes were saved.
 
+**New row.** Added and duplicated rows sit at the top of the grid, marked "mới" in the row number column with `pending-surface`. A cell without a value shows what the database will do: "DEFAULT", "NULL" or "bắt buộc".
+
 **Reference panel.** The top line shows the path from the source column to the target table. Below it come the row's fields, then the tables that reference it, with counts.
 
 **Focus.** Every interactive element shows a 2px `focus` outline for keyboard users.

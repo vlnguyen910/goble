@@ -17,7 +17,7 @@ MVP 1.0 dự kiến hoàn thành trong khoảng 3 đến 5 tháng, qua 7 phase (
 | 1 | Quản lý kết nối | Dán URL hoặc điền form, keychain | Xong |
 | 2 | Schema và data grid | Sidebar schema, grid phân trang, lọc, sắp xếp | Xong phần chính |
 | 3 | Điều hướng FK | Panel có breadcrumb, đi nhiều cấp | Xong phần chính |
-| 4 | Chỉnh sửa dữ liệu | Sửa ô trực tiếp, lưu trong transaction hoặc hủy | Đang làm |
+| 4 | Chỉnh sửa dữ liệu | Sửa ô trực tiếp, lưu trong transaction hoặc hủy | Xong |
 | 5 | SQL editor và xuất dữ liệu | Autocomplete, lịch sử query, xuất CSV/JSON | Chưa |
 | 6 | Ổn định và phát hành | Bản 1.0 đã ký số cho 3 OS | Chưa |
 | 7 | Mở rộng | SSH tunnel, SQL Server, MongoDB, Redis, ERD, schema diff | Sau 1.0 |
@@ -102,13 +102,15 @@ Mục tiêu: sửa dữ liệu nhanh nhưng an toàn.
 - Chặn sửa bảng không có PK; chế độ chỉ đọc cho production
 
 Chia làm hai phần:
-- 4a: sửa ô, xoá dòng
-- 4b: thêm dòng, nhân bản dòng
+- 4a: sửa ô, xoá dòng (xong)
+- 4b: thêm dòng, nhân bản dòng (xong)
 
 Quyết định:
 - Câu `UPDATE`/`DELETE` lọc theo PK và kiểm tra mỗi câu ảnh hưởng đúng 1 dòng; nếu không thì rollback cả transaction
 - Không có bước xem trước SQL. Sau khi có màn Query (Phase 5): copy SQL của các thay đổi đang chờ sang màn Query, với giá trị đã điền sẵn cho dễ đọc
-- Kết nối gắn tag `production` mặc định chỉ đọc, có nút cho phép sửa theo từng phiên
+- Kết nối gắn tag `production` mặc định chỉ đọc, có nút cho phép sửa theo từng phiên. Go core chặn ghi, không chỉ UI: `ApplyChanges` từ chối, `RunQuery` chạy ở session read-only của DB
+- Nhân bản dòng dùng `INSERT … SELECT` để DB tự copy (giữ đúng binary, array, timestamp). PK một cột để DB tự sinh, PK nhiều cột được điền sẵn để sửa; bỏ qua generated column
+- Đóng tab hoặc đổi kết nối khi còn thay đổi chưa lưu thì hỏi trước
 
 Xong khi: lưu thay đổi chạy trong một transaction và báo đúng số thay đổi đã lưu; lưu lỗi không để lại dữ liệu nửa vời.
 

@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
@@ -69,7 +70,33 @@ func (t tx) Commit(ctx context.Context) error { return t.tx.Commit(ctx) }
 func (t tx) Rollback(ctx context.Context) error { return t.tx.Rollback(ctx) }
 
 func (c *conn) Query(ctx context.Context, sql string, args ...any) (db.Rows, error) {
-	r, err := c.pool.Query(ctx, sql, args...)
+	return query(ctx, c.pool, sql, args...)
+}
+
+func (c *conn) QueryReadOnly(ctx context.Context, sql string, args ...any) (db.Rows, error) {
+	t, err := c.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, err
+	}
+	rollback := func() error {
+		if err := t.Rollback(context.WithoutCancel(ctx)); !errors.Is(err, pgx.ErrTxClosed) {
+			return err
+		}
+		return nil
+	}
+	r, err := query(ctx, t, sql, args...)
+	if err != nil {
+		return nil, errors.Join(err, rollback())
+	}
+	return db.WithCleanup(r, rollback), nil
+}
+
+type queryer interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
+func query(ctx context.Context, q queryer, sql string, args ...any) (db.Rows, error) {
+	r, err := q.Query(ctx, sql, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +156,12 @@ func (c *conn) Columns(ctx context.Context, schema, table string) ([]db.Column, 
 			format_type(a.atttypid, a.atttypmod),
 			NOT a.attnotnull AND NOT pk.is_pk,
 			pg_get_expr(d.adbin, d.adrelid),
-			pk.is_pk
+			pk.is_pk,
+			EXISTS (
+				SELECT 1 FROM information_schema.columns ic
+				WHERE ic.table_schema = $1 AND ic.table_name = $2
+					AND ic.column_name = a.attname AND ic.is_generated = 'ALWAYS'
+			)
 		FROM pg_attribute a
 		JOIN pg_class c ON c.oid = a.attrelid
 		JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -144,7 +176,7 @@ func (c *conn) Columns(ctx context.Context, schema, table string) ([]db.Column, 
 		ORDER BY a.attnum`
 	return collect(ctx, c.pool, q, func(r pgx.Rows) (db.Column, error) {
 		var col db.Column
-		return col, r.Scan(&col.Name, &col.Type, &col.Nullable, &col.Default, &col.IsPK)
+		return col, r.Scan(&col.Name, &col.Type, &col.Nullable, &col.Default, &col.IsPK, &col.Generated)
 	}, schema, table)
 }
 

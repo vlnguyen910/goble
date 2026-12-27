@@ -9,6 +9,7 @@ import (
 
 	"github.com/vlnguyen910/goble/internal/app"
 	"github.com/vlnguyen910/goble/internal/db"
+	"github.com/vlnguyen910/goble/internal/storage"
 )
 
 func (e *env) seed(t *testing.T) string {
@@ -362,5 +363,88 @@ func TestApplyChangesRollsBackOnFailure(t *testing.T) {
 	}
 	if _, err := e.dbs.ApplyChanges(ctx, id, "main", "nope", []db.Change{{Kind: db.ChangeDelete, Key: map[string]string{"id": "1"}}}); !errors.Is(err, app.ErrTableNotFound) {
 		t.Errorf("unknown table: got %v", err)
+	}
+}
+
+func TestApplyChangesInsertAndCopy(t *testing.T) {
+	e := newEnv(t)
+	id := e.seed(t)
+	ctx := context.Background()
+
+	n, err := e.dbs.ApplyChanges(ctx, id, "main", "users", []db.Change{
+		{Kind: db.ChangeCopy, Key: map[string]string{"id": "1"}},
+		{Kind: db.ChangeInsert, Values: map[string]*string{"name": strp("moi")}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 2 {
+		t.Errorf("affected %d rows, want 2", n)
+	}
+	res, err := e.dbs.RunQuery(ctx, id, "SELECT name, hex(avatar) FROM users WHERE id > 5 ORDER BY id", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := [][]any{{"an", "0102"}, {"moi", ""}}; !reflect.DeepEqual(res.Rows, want) {
+		t.Errorf("rows = %v, want %v", res.Rows, want)
+	}
+
+	_, err = e.dbs.ApplyChanges(ctx, id, "main", "users", []db.Change{{Kind: db.ChangeCopy, Key: map[string]string{"id": "99"}}})
+	if !errors.Is(err, app.ErrRowNotMatched) {
+		t.Errorf("copy of a missing row: got %v, want ErrRowNotMatched", err)
+	}
+}
+
+func TestProductionIsReadOnlyUntilAllowed(t *testing.T) {
+	ctx := context.Background()
+	rename := []db.Change{{Kind: db.ChangeUpdate, Key: map[string]string{"id": "1"}, Values: map[string]*string{"name": strp("x")}}}
+
+	connect := map[string]func(*env, app.ConnForm) error{
+		"from form": func(e *env, f app.ConnForm) error {
+			_, err := e.conns.Connect(ctx, f)
+			return err
+		},
+		"from store": func(e *env, f app.ConnForm) error {
+			_, err := e.sessions.Connect(ctx, f.ID)
+			return err
+		},
+	}
+	for name, open := range connect {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			form := e.sqliteForm("shop")
+			form.ID = e.seed(t)
+			form.Env = storage.EnvProduction
+			if _, err := e.conns.Save(form); err != nil {
+				t.Fatal(err)
+			}
+			if err := open(e, form); err != nil {
+				t.Fatal(err)
+			}
+
+			if _, err := e.dbs.ApplyChanges(ctx, form.ID, "main", "users", rename); !errors.Is(err, app.ErrReadOnly) {
+				t.Errorf("ApplyChanges: got %v, want ErrReadOnly", err)
+			}
+			if _, err := e.dbs.RunQuery(ctx, form.ID, "DELETE FROM users", 0); err == nil {
+				t.Error("RunQuery should reject a write")
+			}
+			if _, err := e.dbs.RunQuery(ctx, form.ID, "SELECT * FROM users", 0); err != nil {
+				t.Errorf("RunQuery read: %v", err)
+			}
+
+			if err := e.conns.SetReadOnly(form.ID, false); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := e.dbs.ApplyChanges(ctx, form.ID, "main", "users", rename); err != nil {
+				t.Errorf("ApplyChanges after allowing writes: %v", err)
+			}
+
+			if _, err := e.conns.Connect(ctx, form); err != nil {
+				t.Fatal(err)
+			}
+			if !e.sessions.ReadOnly(form.ID) {
+				t.Error("reconnecting should make production read-only again")
+			}
+		})
 	}
 }

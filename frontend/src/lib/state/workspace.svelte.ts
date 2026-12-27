@@ -1,5 +1,6 @@
 import {
   ChangeKind,
+  ConnectionService,
   DatabaseService,
   errorMessage,
   Op,
@@ -50,6 +51,16 @@ export type PendingRow = {
   deleted: boolean;
 };
 
+export type AddedRow = {
+  source: Record<string, string> | null;
+  base: unknown[];
+  values: Record<string, string | null>;
+};
+
+export function isCopied(added: AddedRow, column: Column): boolean {
+  return added.source !== null && !column.is_pk && !column.generated;
+}
+
 export function rowKey(columns: Column[], row: unknown[]): Record<string, string> | null {
   const key: Record<string, string> = {};
   let found = false;
@@ -82,13 +93,14 @@ export class TableTab {
   trail: RefStep[] = $state([]);
   source = $state("");
   pending: Record<string, PendingRow> = $state({});
+  added: AddedRow[] = $state([]);
   notice = $state("");
   saveError = $state("");
   saving = $state(false);
 
   pages = $derived(Math.max(1, Math.ceil((this.data?.total ?? 0) / pageSize)));
   hasKey = $derived(this.data?.columns?.some((c) => c.is_pk) ?? false);
-  changeCount = $derived(Object.keys(this.pending).length);
+  changeCount = $derived(Object.keys(this.pending).length + this.added.length);
 
   #request: ReturnType<typeof DatabaseService.FetchTablePage> | null = null;
 
@@ -201,24 +213,74 @@ export class TableTab {
     this.#store(id, entry);
   }
 
-  #store(id: string, entry: PendingRow) {
+  addRow() {
+    this.#touch();
+    this.added.unshift({ source: null, base: [], values: {} });
+  }
+
+  duplicateRow(row: unknown[]) {
+    const columns = this.data?.columns ?? [];
+    const source = rowKey(columns, row);
+    if (!source) return;
+    const values = { ...this.pendingFor(row)?.values };
+    const pk = columns.filter((c) => c.is_pk);
+    for (const { name } of pk) {
+      if (pk.length > 1) values[name] ??= source[name];
+      else delete values[name];
+    }
+    this.#touch();
+    this.added.unshift({ source, base: row, values });
+  }
+
+  setAddedCell(added: AddedRow, col: number, value: string | null) {
+    const column = (this.data?.columns ?? [])[col];
+    this.#touch();
+    if (isCopied(added, column) && value === added.base[col]) delete added.values[column.name];
+    else added.values[column.name] = value;
+  }
+
+  resetAddedCell(added: AddedRow, col: number) {
+    this.#touch();
+    delete added.values[(this.data?.columns ?? [])[col].name];
+  }
+
+  removeAdded(added: AddedRow) {
+    this.#touch();
+    this.added = this.added.filter((a) => a !== added);
+  }
+
+  #touch() {
     this.notice = "";
     this.saveError = "";
+  }
+
+  #store(id: string, entry: PendingRow) {
+    this.#touch();
     if (entry.deleted || Object.keys(entry.values).length) this.pending[id] = entry;
     else delete this.pending[id];
   }
 
   discardChanges() {
     this.pending = {};
+    this.added = [];
     this.saveError = "";
   }
 
   changes(): Change[] {
-    return Object.values(this.pending).map((p) =>
+    const edits = Object.values(this.pending).map((p) =>
       p.deleted
         ? { kind: ChangeKind.ChangeDelete, key: p.key, values: null }
         : { kind: ChangeKind.ChangeUpdate, key: p.key, values: p.values },
     );
+    const added = this.added.toReversed();
+    const copies = added
+      .filter((a) => a.source)
+      .map((a) => ({ kind: ChangeKind.ChangeCopy, key: a.source, values: a.values }));
+    const inserts = added
+      .filter((a) => !a.source)
+      .map((a) => ({ kind: ChangeKind.ChangeInsert, key: null, values: a.values }));
+    // Copies read their source row from the database, so they must run before it is edited or deleted.
+    return [...copies, ...edits, ...inserts];
   }
 
   async saveChanges() {
@@ -228,6 +290,7 @@ export class TableTab {
     try {
       const n = await DatabaseService.ApplyChanges(this.connId, this.schema, this.table, this.changes());
       this.pending = {};
+      this.added = [];
       this.notice = `Đã lưu ${n} thay đổi`;
       this.closePanel();
       await this.load();
@@ -262,6 +325,7 @@ class Workspace {
   tabs: TableTab[] = $state([]);
   activeKey = $state("");
   search = $state("");
+  discard: { count: number; run: () => void } | null = $state.raw(null);
   error = $state("");
 
   active = $derived(this.tabs.find((t) => t.key === this.activeKey));
@@ -274,6 +338,7 @@ class Workspace {
     this.tabs = [];
     this.activeKey = "";
     this.search = "";
+    this.discard = null;
     this.error = "";
     try {
       const names = (await DatabaseService.ListSchemas(session.id)) ?? [];
@@ -285,6 +350,29 @@ class Workspace {
     const preferred = ["public", "main", session.database];
     const first = this.schemas.filter((s) => this.schemas.length === 1 || preferred.includes(s.name));
     await Promise.all((first.length ? first : this.schemas.slice(0, 1)).map((s) => this.toggle(s)));
+  }
+
+  async allowWrites() {
+    if (!this.session) return;
+    try {
+      await ConnectionService.SetReadOnly(this.session.id, false);
+      this.writable = true;
+      this.error = "";
+    } catch (err) {
+      this.error = errorMessage(err);
+    }
+  }
+
+  guardChanges(tabs: TableTab[], run: () => void) {
+    const count = tabs.reduce((n, t) => n + t.changeCount, 0);
+    if (count) this.discard = { count, run };
+    else run();
+  }
+
+  confirmDiscard() {
+    const run = this.discard?.run;
+    this.discard = null;
+    run?.();
   }
 
   async toggle(schema: SchemaNode) {
@@ -318,6 +406,13 @@ class Workspace {
   }
 
   closeTab(key: string) {
+    this.guardChanges(
+      this.tabs.filter((t) => t.key === key),
+      () => this.#removeTab(key),
+    );
+  }
+
+  #removeTab(key: string) {
     const i = this.tabs.findIndex((t) => t.key === key);
     if (i < 0) return;
     this.tabs.splice(i, 1);
