@@ -1,6 +1,7 @@
 package logging
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -8,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 const (
@@ -43,7 +45,7 @@ func Open(path string) (*Logs, error) {
 	return &Logs{
 		App: slog.New(newHandler(f, level)),
 		// Wails logs every IPC message at debug level, binding arguments such as passwords included.
-		Wails: slog.New(newHandler(f, max(level, slog.LevelInfo))).With("source", "wails"),
+		Wails: slog.New(skipCallErrors{newHandler(f, max(level, slog.LevelInfo))}).With("source", "wails"),
 		file:  f,
 	}, nil
 }
@@ -57,6 +59,26 @@ func newHandler(file io.Writer, level slog.Level) slog.Handler {
 		h = slog.NewMultiHandler(h, slog.NewTextHandler(os.Stderr, opts))
 	}
 	return h
+}
+
+// skipCallErrors drops the errors returned by bound methods, which app.MarshalError already logs.
+type skipCallErrors struct {
+	slog.Handler
+}
+
+func (h skipCallErrors) Handle(ctx context.Context, r slog.Record) error {
+	if strings.HasPrefix(r.Message, "Binding call failed: Bound method returned an error") {
+		return nil
+	}
+	return h.Handler.Handle(ctx, r)
+}
+
+func (h skipCallErrors) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return skipCallErrors{h.Handler.WithAttrs(attrs)}
+}
+
+func (h skipCallErrors) WithGroup(name string) slog.Handler {
+	return skipCallErrors{h.Handler.WithGroup(name)}
 }
 
 func rotate(path string) error {

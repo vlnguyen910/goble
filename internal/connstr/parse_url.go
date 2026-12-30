@@ -2,7 +2,6 @@ package connstr
 
 import (
 	"errors"
-	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
@@ -27,10 +26,8 @@ func Parse(raw string) (ConnConfig, error) {
 
 	u, err := url.Parse(raw)
 	if err != nil {
-		if urlErr, ok := errors.AsType[*url.Error](err); ok {
-			err = urlErr.Err
-		}
-		return ConnConfig{}, fmt.Errorf("%w: %v", ErrInvalidURL, err)
+		// The parse error can quote a password, as in a half-typed "postgres://user:password".
+		return ConnConfig{}, ErrInvalidURL
 	}
 
 	driver, err := ParseDriver(u.Scheme)
@@ -83,7 +80,7 @@ func parsePort(s string) (int, error) {
 	}
 	p, err := strconv.ParseUint(s, 10, 16)
 	if err != nil || p == 0 {
-		return 0, fmt.Errorf("%w: %q", ErrInvalidPort, s)
+		return 0, ErrInvalidPort
 	}
 	return int(p), nil
 }

@@ -59,15 +59,16 @@ func run() error {
 		}
 	}()
 
+	// Wails v3.0.0 ignores application.Options.MarshalError, so every service needs its own.
+	opts := application.ServiceOptions{MarshalError: app.MarshalError(log)}
 	wapp := application.New(application.Options{
 		Name: appName,
 		Services: []application.Service{
-			application.NewService(app.NewConnectionService(store, queries, sessions)),
-			application.NewService(app.NewDatabaseService(sessions)),
-			application.NewService(app.NewQueryService(store, queries, sessions)),
+			application.NewServiceWithOptions(app.NewConnectionService(store, queries, sessions), opts),
+			application.NewServiceWithOptions(app.NewDatabaseService(sessions), opts),
+			application.NewServiceWithOptions(app.NewQueryService(store, queries, sessions), opts),
 		},
-		Logger:       logs.Wails,
-		MarshalError: app.MarshalError(log),
+		Logger: logs.Wails,
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
 		},

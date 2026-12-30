@@ -277,6 +277,7 @@ func TestParse_ErrorDoesNotLeakPassword(t *testing.T) {
 		input string
 	}{
 		{"malformed percent-encoding", "postgres://owen:" + secret + "%zz@localhost/shop"},
+		{"half-typed password", "postgres://owen:" + secret},
 		{"invalid port", "postgres://owen:" + secret + "@localhost:99999/shop"},
 		{"non-numeric port", "postgres://owen:" + secret + "@localhost:abc/shop"},
 		{"unsupported scheme", "redis://owen:" + secret + "@localhost:6379/0"},

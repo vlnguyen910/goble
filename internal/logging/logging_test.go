@@ -39,3 +39,24 @@ func TestOpenRejectsBadLevel(t *testing.T) {
 		t.Error("expected an error for an unknown level")
 	}
 }
+
+func TestWailsLoggerSkipsCallErrors(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "goble.log")
+	logs, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logs.Wails.Error("Binding call failed: Bound method returned an error: boom")
+	logs.Wails.Error("something else")
+	if err := logs.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(b); strings.Contains(got, "boom") || !strings.Contains(got, "something else") {
+		t.Errorf("log = %q", got)
+	}
+}
