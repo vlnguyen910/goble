@@ -1,0 +1,71 @@
+name: Build
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  WAILS_VERSION: v3.0.0
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest Ubuntu with WebKitGTK 6.0, so the binary runs on more distributions.
+          - { name: linux, os: ubuntu-24.04 }
+          - { name: windows, os: windows-2025 }
+          - { name: macos, os: macos-26 }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install Linux libraries
+        if: matrix.name == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
+      - name: Install NSIS
+        if: matrix.name == 'windows'
+        run: |
+          choco install nsis -y --no-progress
+          echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
+      - run: go install github.com/wailsapp/wails/v3/cmd/wails3@$WAILS_VERSION
+      - name: Package for Linux
+        if: matrix.name == 'linux'
+        env:
+          GIT_COMMITTER_NAME: ${{ github.repository_owner }}
+          GIT_COMMITTER_EMAIL: ${{ github.repository_owner }}@users.noreply.github.com
+        run: |
+          wails3 task linux:create:deb
+          wails3 task linux:create:rpm
+          wails3 task linux:create:appimage
+      - name: Package for Windows
+        if: matrix.name == 'windows'
+        run: wails3 task windows:package
+      - name: Package for macOS
+        if: matrix.name == 'macos'
+        run: wails3 task darwin:package:dmg
+      - uses: actions/upload-artifact@v7
+        with:
+          name: goble-${{ matrix.name }}
+          if-no-files-found: error
+          path: |
+            bin/*.deb
+            bin/*.rpm
+            bin/*.AppImage
+            bin/*installer*.exe
+            bin/*.dmg

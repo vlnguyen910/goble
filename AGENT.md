@@ -51,4 +51,4 @@ This is a personal project to learn Go in depth. Favor idiomatic Go and clear de
 | SQLite | `modernc.org/sqlite` (pure Go, no CGO) |
 | Secrets | `zalando/go-keyring` |
 | Testing | `testcontainers-go` |
-| Build & release | Wails CLI (GitHub Actions planned) |
+| Build & release | Wails CLI + GitHub Actions |
