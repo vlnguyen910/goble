@@ -148,16 +148,11 @@ func TestSaveUpdateKeepsPasswordWhenEmpty(t *testing.T) {
 
 func TestSaveUpdateClosesOpenConn(t *testing.T) {
 	e := newEnv(t)
-	saved := e.saveSQLite(t, "local")
+	id, old := e.connectSQLite(t, "local")
 	ctx := context.Background()
 
-	old, err := e.sessions.Connect(ctx, saved.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	f := e.sqliteForm("other")
-	f.ID = saved.ID
+	f.ID = id
 	f.Name = "local"
 	if _, err := e.conns.Save(f); err != nil {
 		t.Fatal(err)
@@ -166,26 +161,17 @@ func TestSaveUpdateClosesOpenConn(t *testing.T) {
 	if err := old.Ping(ctx); err == nil {
 		t.Error("conn opened with the old config is still open")
 	}
-	fresh, err := e.sessions.Connect(ctx, saved.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if fresh == old {
-		t.Error("sessions still return the conn opened with the old config")
+	if _, err := e.sessions.Get(id); !errors.Is(err, app.ErrNotConnected) {
+		t.Errorf("Get after Save: err = %v, want ErrNotConnected", err)
 	}
 }
 
 func TestDelete(t *testing.T) {
 	e := newEnv(t)
-	saved := e.saveSQLite(t, "local")
+	id, open := e.connectSQLite(t, "local")
 	ctx := context.Background()
 
-	open, err := e.sessions.Connect(ctx, saved.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if err := e.conns.Delete(saved.ID); err != nil {
+	if err := e.conns.Delete(id); err != nil {
 		t.Fatal(err)
 	}
 
@@ -199,8 +185,8 @@ func TestDelete(t *testing.T) {
 	if len(list) != 0 {
 		t.Errorf("List after Delete = %+v", list)
 	}
-	if _, err := e.sessions.Connect(ctx, saved.ID); !errors.Is(err, storage.ErrNotFound) {
-		t.Errorf("Connect after Delete: err = %v, want storage.ErrNotFound", err)
+	if _, err := e.sessions.Get(id); !errors.Is(err, app.ErrNotConnected) {
+		t.Errorf("Get after Delete: err = %v, want ErrNotConnected", err)
 	}
 }
 
@@ -251,7 +237,7 @@ func TestSaveAskPassword(t *testing.T) {
 	if _, err := e.secrets.Get(saved.ID); !errors.Is(err, keychain.ErrNotFound) {
 		t.Errorf("secret still in keychain: err = %v", err)
 	}
-	if _, err := e.sessions.Connect(context.Background(), saved.ID); !errors.Is(err, storage.ErrPasswordRequired) {
+	if _, err := e.conns.Connect(context.Background(), f); !errors.Is(err, storage.ErrPasswordRequired) {
 		t.Errorf("Connect err = %v, want ErrPasswordRequired", err)
 	}
 }
@@ -310,28 +296,24 @@ func TestConnectWithoutSaving(t *testing.T) {
 	if err := e.conns.Disconnect(id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.runQuery(ctx, id, "SELECT 1", 0); !errors.Is(err, storage.ErrNotFound) {
-		t.Errorf("query after Disconnect: err = %v, want storage.ErrNotFound", err)
+	if _, err := e.runQuery(ctx, id, "SELECT 1", 0); !errors.Is(err, app.ErrNotConnected) {
+		t.Errorf("query after Disconnect: err = %v, want ErrNotConnected", err)
 	}
 }
 
 func TestConnectReplacesOpenSession(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	saved := e.saveSQLite(t, "local")
+	savedID, old := e.connectSQLite(t, "local")
 
-	old, err := e.sessions.Connect(ctx, saved.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
 	f := e.sqliteForm("local")
-	f.ID = saved.ID
+	f.ID = savedID
 	id, err := e.conns.Connect(ctx, f)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id != saved.ID {
-		t.Errorf("id = %q, want the saved id %q", id, saved.ID)
+	if id != savedID {
+		t.Errorf("id = %q, want the saved id %q", id, savedID)
 	}
 	if err := old.Ping(ctx); err == nil {
 		t.Error("replaced conn is still open")

@@ -14,17 +14,17 @@ import (
 
 func (e *env) seed(t *testing.T) string {
 	t.Helper()
-	c := e.saveSQLite(t, "shop")
+	id, _ := e.connectSQLite(t, "shop")
 	ctx := context.Background()
 	for _, q := range []string{
 		"CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, avatar BLOB)",
 		"INSERT INTO users (id, name, avatar) VALUES (1, 'an', x'0102'), (2, 'binh', NULL), (3, 'chi', NULL), (4, 'dung', NULL), (5, 'em', NULL)",
 	} {
-		if _, err := e.runQuery(ctx, c.ID, q, 0); err != nil {
+		if _, err := e.runQuery(ctx, id, q, 0); err != nil {
 			t.Fatalf("seed %q: %v", q, err)
 		}
 	}
-	return c.ID
+	return id
 }
 
 func TestListSchemasAndTables(t *testing.T) {
@@ -379,52 +379,35 @@ func TestProductionIsReadOnlyUntilAllowed(t *testing.T) {
 	ctx := context.Background()
 	rename := []db.Change{{Kind: db.ChangeUpdate, Key: map[string]string{"id": "1"}, Values: map[string]*string{"name": strp("x")}}}
 
-	connect := map[string]func(*env, app.ConnForm) error{
-		"from form": func(e *env, f app.ConnForm) error {
-			_, err := e.conns.Connect(ctx, f)
-			return err
-		},
-		"from store": func(e *env, f app.ConnForm) error {
-			_, err := e.sessions.Connect(ctx, f.ID)
-			return err
-		},
+	e := newEnv(t)
+	form := e.sqliteForm("shop")
+	form.ID = e.seed(t)
+	form.Env = storage.EnvProduction
+	if _, err := e.conns.Connect(ctx, form); err != nil {
+		t.Fatal(err)
 	}
-	for name, open := range connect {
-		t.Run(name, func(t *testing.T) {
-			e := newEnv(t)
-			form := e.sqliteForm("shop")
-			form.ID = e.seed(t)
-			form.Env = storage.EnvProduction
-			if _, err := e.conns.Save(form); err != nil {
-				t.Fatal(err)
-			}
-			if err := open(e, form); err != nil {
-				t.Fatal(err)
-			}
 
-			if _, err := e.dbs.ApplyChanges(ctx, form.ID, "main", "users", rename); !errors.Is(err, app.ErrReadOnly) {
-				t.Errorf("ApplyChanges: got %v, want ErrReadOnly", err)
-			}
-			if _, err := e.runQuery(ctx, form.ID, "DELETE FROM users", 0); err == nil {
-				t.Error("RunQuery should reject a write")
-			}
-			if _, err := e.runQuery(ctx, form.ID, "SELECT * FROM users", 0); err != nil {
-				t.Errorf("RunQuery read: %v", err)
-			}
+	if _, err := e.dbs.ApplyChanges(ctx, form.ID, "main", "users", rename); !errors.Is(err, app.ErrReadOnly) {
+		t.Errorf("ApplyChanges: got %v, want ErrReadOnly", err)
+	}
+	if _, err := e.runQuery(ctx, form.ID, "DELETE FROM users", 0); err == nil {
+		t.Error("RunQuery should reject a write")
+	}
+	if _, err := e.runQuery(ctx, form.ID, "SELECT * FROM users", 0); err != nil {
+		t.Errorf("RunQuery read: %v", err)
+	}
 
-			if err := e.conns.SetReadOnly(form.ID, false); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := e.dbs.ApplyChanges(ctx, form.ID, "main", "users", rename); err != nil {
-				t.Errorf("ApplyChanges after allowing writes: %v", err)
-			}
+	if err := e.conns.SetReadOnly(form.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.dbs.ApplyChanges(ctx, form.ID, "main", "users", rename); err != nil {
+		t.Errorf("ApplyChanges after allowing writes: %v", err)
+	}
 
-			if _, err := e.conns.Connect(ctx, form); err != nil {
-				t.Fatal(err)
-			}
-			if !e.sessions.ReadOnly(form.ID) {
-				t.Error("reconnecting should make production read-only again")
-			}
-		})
+	if _, err := e.conns.Connect(ctx, form); err != nil {
+		t.Fatal(err)
+	}
+	if !e.sessions.ReadOnly(form.ID) {
+		t.Error("reconnecting should make production read-only again")
 	}
 }

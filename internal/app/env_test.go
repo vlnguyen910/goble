@@ -9,6 +9,7 @@ import (
 
 	_ "github.com/vlnguyen910/goble/internal/adapter/sqlite"
 	"github.com/vlnguyen910/goble/internal/app"
+	"github.com/vlnguyen910/goble/internal/db"
 	"github.com/vlnguyen910/goble/internal/keychain"
 	"github.com/vlnguyen910/goble/internal/storage"
 )
@@ -29,7 +30,7 @@ func newEnv(t *testing.T) *env {
 	mem := keychain.NewMemory()
 	store := storage.New(filepath.Join(dir, "connections.json"), mem)
 	saved := storage.NewQueryStore(filepath.Join(dir, "queries.json"))
-	sessions := app.NewSessions(store, slog.New(slog.DiscardHandler))
+	sessions := app.NewSessions(slog.New(slog.DiscardHandler))
 	t.Cleanup(func() { sessions.DisconnectAll() })
 	return &env{
 		dir:      dir,
@@ -69,4 +70,19 @@ func (e *env) saveSQLite(t *testing.T, name string) storage.SavedConn {
 		t.Fatalf("save %s: %v", name, err)
 	}
 	return c
+}
+
+func (e *env) connectSQLite(t *testing.T, name string) (string, db.Conn) {
+	t.Helper()
+	f := e.sqliteForm(name)
+	f.ID = e.saveSQLite(t, name).ID
+	id, err := e.conns.Connect(context.Background(), f)
+	if err != nil {
+		t.Fatalf("connect %s: %v", name, err)
+	}
+	conn, err := e.sessions.Get(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id, conn
 }

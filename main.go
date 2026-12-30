@@ -52,7 +52,7 @@ func run() error {
 	}
 	store := storage.New(filepath.Join(dir, appName, "connections.json"), secrets)
 	queries := storage.NewQueryStore(filepath.Join(dir, appName, "queries.json"))
-	sessions := app.NewSessions(store, log)
+	sessions := app.NewSessions(log)
 	defer func() {
 		if err := sessions.DisconnectAll(); err != nil {
 			log.Warn("disconnect on exit", "err", err)

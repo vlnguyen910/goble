@@ -44,7 +44,7 @@ func NewDatabaseService(s *Sessions) *DatabaseService {
 }
 
 func (s *DatabaseService) ListSchemas(ctx context.Context, id string) ([]string, error) {
-	conn, err := s.sessions.Connect(ctx, id)
+	conn, err := s.sessions.Get(id)
 	if err != nil {
 		return nil, err
 	}
@@ -52,7 +52,7 @@ func (s *DatabaseService) ListSchemas(ctx context.Context, id string) ([]string,
 }
 
 func (s *DatabaseService) ListTables(ctx context.Context, id, schema string) ([]db.Table, error) {
-	conn, err := s.sessions.Connect(ctx, id)
+	conn, err := s.sessions.Get(id)
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +125,7 @@ func (s *DatabaseService) buildChanges(ctx context.Context, id, schema, table st
 	if len(changes) == 0 {
 		return nil, nil, errors.New("no changes to apply")
 	}
-	conn, err := s.sessions.Connect(ctx, id)
+	conn, err := s.sessions.Get(id)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -147,7 +147,7 @@ func (s *DatabaseService) buildChanges(ctx context.Context, id, schema, table st
 }
 
 func (s *DatabaseService) fetchPage(ctx context.Context, id string, b db.Browse, withCount bool) (TablePage, error) {
-	conn, err := s.sessions.Connect(ctx, id)
+	conn, err := s.sessions.Get(id)
 	if err != nil {
 		return TablePage{}, err
 	}

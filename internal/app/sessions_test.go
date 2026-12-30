@@ -6,88 +6,73 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/vlnguyen910/goble/internal/app"
+	"github.com/vlnguyen910/goble/internal/connstr"
 	"github.com/vlnguyen910/goble/internal/db"
-	"github.com/vlnguyen910/goble/internal/storage"
 )
 
-func TestSessionsReusesConn(t *testing.T) {
+func TestSessionsGetNeverOpens(t *testing.T) {
 	e := newEnv(t)
-	c := e.saveSQLite(t, "local")
-	ctx := context.Background()
+	saved := e.saveSQLite(t, "local")
 
-	first, err := e.sessions.Connect(ctx, c.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	second, err := e.sessions.Connect(ctx, c.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if first != second {
-		t.Error("Connect opened a second conn instead of reusing the cached one")
+	if _, err := e.sessions.Get(saved.ID); !errors.Is(err, app.ErrNotConnected) {
+		t.Errorf("Get before Connect: err = %v, want ErrNotConnected", err)
 	}
 }
 
-func TestSessionsConcurrentConnectOpensOnce(t *testing.T) {
+func TestSessionsRequestAfterDisconnect(t *testing.T) {
 	e := newEnv(t)
-	c := e.saveSQLite(t, "local")
+	id, conn := e.connectSQLite(t, "local")
+	ctx := context.Background()
+
+	if err := e.sessions.Disconnect(id); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.Ping(ctx); err == nil {
+		t.Error("closed conn still answers Ping")
+	}
+	if _, err := e.dbs.ListSchemas(ctx, id); !errors.Is(err, app.ErrNotConnected) {
+		t.Errorf("late request: err = %v, want ErrNotConnected", err)
+	}
+}
+
+func TestSessionsConcurrentConnectKeepsOne(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	var mu sync.Mutex
+	var opened []db.Conn
+	orig := openPostgres
+	openPostgres = func(ctx context.Context, _ connstr.ConnConfig) (db.Conn, error) {
+		conn, err := db.Open(ctx, connstr.ConnConfig{Driver: connstr.DriverSQLite, Database: e.sqliteForm("local").Database})
+		mu.Lock()
+		defer mu.Unlock()
+		opened = append(opened, conn)
+		return conn, err
+	}
+	t.Cleanup(func() { openPostgres = orig })
 
 	const n = 10
-	got := make([]db.Conn, n)
 	var wg sync.WaitGroup
-	for i := range n {
+	for range n {
 		wg.Go(func() {
-			conn, err := e.sessions.Connect(context.Background(), c.ID)
-			if err != nil {
+			if err := e.sessions.Connect(ctx, "id", connstr.ConnConfig{Driver: connstr.DriverPostgres}, false); err != nil {
 				t.Error(err)
-				return
 			}
-			got[i] = conn
 		})
 	}
 	wg.Wait()
 
-	for i := 1; i < n; i++ {
-		if got[i] != got[0] {
-			t.Fatalf("goroutine %d got a different conn", i)
+	current, err := e.sessions.Get("id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(opened) != n {
+		t.Fatalf("opened %d conns, want %d", len(opened), n)
+	}
+	for i, conn := range opened {
+		if alive := conn.Ping(ctx) == nil; alive != (conn == current) {
+			t.Errorf("conn %d: alive = %t, current = %t", i, alive, conn == current)
 		}
-	}
-}
-
-func TestSessionsConnectUnknownID(t *testing.T) {
-	e := newEnv(t)
-
-	_, err := e.sessions.Connect(context.Background(), "missing")
-	if !errors.Is(err, storage.ErrNotFound) {
-		t.Errorf("err = %v, want storage.ErrNotFound", err)
-	}
-}
-
-func TestSessionsDisconnectThenConnectReopens(t *testing.T) {
-	e := newEnv(t)
-	c := e.saveSQLite(t, "local")
-	ctx := context.Background()
-
-	first, err := e.sessions.Connect(ctx, c.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := e.sessions.Disconnect(c.ID); err != nil {
-		t.Fatal(err)
-	}
-	if err := first.Ping(ctx); err == nil {
-		t.Error("closed conn still answers Ping")
-	}
-
-	second, err := e.sessions.Connect(ctx, c.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if second == first {
-		t.Error("Connect returned the closed conn")
-	}
-	if err := second.Ping(ctx); err != nil {
-		t.Errorf("reopened conn: %v", err)
 	}
 }
 
@@ -101,15 +86,10 @@ func TestSessionsDisconnectNotConnected(t *testing.T) {
 
 func TestSessionsDisconnectAll(t *testing.T) {
 	e := newEnv(t)
-	ctx := context.Background()
 
 	var opened []db.Conn
 	for _, name := range []string{"a", "b"} {
-		c := e.saveSQLite(t, name)
-		conn, err := e.sessions.Connect(ctx, c.ID)
-		if err != nil {
-			t.Fatal(err)
-		}
+		_, conn := e.connectSQLite(t, name)
 		opened = append(opened, conn)
 	}
 
@@ -117,7 +97,7 @@ func TestSessionsDisconnectAll(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, conn := range opened {
-		if err := conn.Ping(ctx); err == nil {
+		if err := conn.Ping(context.Background()); err == nil {
 			t.Errorf("conn %d still open after DisconnectAll", i)
 		}
 	}

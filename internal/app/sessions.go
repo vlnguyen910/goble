@@ -9,7 +9,6 @@ import (
 
 	"github.com/vlnguyen910/goble/internal/connstr"
 	"github.com/vlnguyen910/goble/internal/db"
-	"github.com/vlnguyen910/goble/internal/storage"
 )
 
 var ErrNotConnected = errors.New("not connected")
@@ -29,46 +28,33 @@ func (s *session) close() error {
 }
 
 type Sessions struct {
-	store *storage.Store
 	log   *slog.Logger
 	mu    sync.Mutex
 	conns map[string]*session
 }
 
-func NewSessions(s *storage.Store, log *slog.Logger) *Sessions {
-	return &Sessions{store: s, log: log, conns: map[string]*session{}}
+func NewSessions(log *slog.Logger) *Sessions {
+	return &Sessions{log: log, conns: map[string]*session{}}
 }
 
-func (s *Sessions) Connect(ctx context.Context, id string) (db.Conn, error) {
+func (s *Sessions) Get(id string) (db.Conn, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if sess, ok := s.conns[id]; ok {
-		return sess.conn, nil
+	sess, ok := s.conns[id]
+	if !ok {
+		return nil, ErrNotConnected
 	}
-
-	saved, err := s.store.Get(id)
-	if err != nil {
-		return nil, err
-	}
-	cfg, err := s.store.Config(id)
-	if err != nil {
-		return nil, err
-	}
-	conn, err := s.open(ctx, id, cfg)
-	if err != nil {
-		return nil, err
-	}
-
-	s.conns[id] = &session{conn: conn, readOnly: saved.Env == storage.EnvProduction}
-	return conn, nil
+	return sess.conn, nil
 }
 
-func (s *Sessions) ConnectWith(ctx context.Context, id string, cfg connstr.ConnConfig, readOnly bool) error {
-	conn, err := s.open(ctx, id, cfg)
+func (s *Sessions) Connect(ctx context.Context, id string, cfg connstr.ConnConfig, readOnly bool) error {
+	start := time.Now()
+	conn, err := db.Open(ctx, cfg)
 	if err != nil {
 		return err
 	}
+	s.log.Info("connected", "conn", id, "driver", cfg.Driver.String(), "took", time.Since(start).Round(time.Millisecond))
 
 	s.mu.Lock()
 	old := s.conns[id]
@@ -112,16 +98,6 @@ func (s *Sessions) Disconnect(id string) error {
 	}
 	s.log.Info("disconnected", "conn", id)
 	return sess.close()
-}
-
-func (s *Sessions) open(ctx context.Context, id string, cfg connstr.ConnConfig) (db.Conn, error) {
-	start := time.Now()
-	conn, err := db.Open(ctx, cfg)
-	if err != nil {
-		return nil, err
-	}
-	s.log.Info("connected", "conn", id, "driver", cfg.Driver.String(), "took", time.Since(start).Round(time.Millisecond))
-	return conn, nil
 }
 
 func (s *Sessions) tab(id, tabID string, create bool) *queryTab {

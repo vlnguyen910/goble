@@ -60,7 +60,7 @@ func (s *QueryService) RunScript(ctx context.Context, id, tabID, script string, 
 	}
 	opts.Limit = min(opts.Limit, maxQueryLimit)
 
-	conn, err := s.sessions.Connect(ctx, id)
+	conn, err := s.sessions.Get(id)
 	if err != nil {
 		return ScriptResult{}, err
 	}
@@ -104,7 +104,7 @@ func (s *QueryService) CloseTab(id, tabID string) error {
 }
 
 func (s *QueryService) ColumnNames(ctx context.Context, id string) (db.SchemaColumns, error) {
-	conn, err := s.sessions.Connect(ctx, id)
+	conn, err := s.sessions.Get(id)
 	if err != nil {
 		return nil, err
 	}
