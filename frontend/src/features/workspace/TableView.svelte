@@ -1,20 +1,15 @@
 <script lang="ts">
   import ArrowDown from "@lucide/svelte/icons/arrow-down";
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
-  import ChevronLeft from "@lucide/svelte/icons/chevron-left";
-  import Plus from "@lucide/svelte/icons/plus";
   import X from "@lucide/svelte/icons/x";
-  import ChevronRight from "@lucide/svelte/icons/chevron-right";
-  import Search from "@lucide/svelte/icons/search";
   import { tick } from "svelte";
-  import { errorMessage, isBinary, Op } from "$lib/api";
-  import { Button } from "$lib/components/ui/button";
-  import * as Select from "$lib/components/ui/select";
-  import { queries } from "$lib/state/query.svelte";
-  import { fkKey, isCopied, pageSize, rowKey, rowValues, workspace, type AddedRow, type TableTab } from "$lib/state/workspace.svelte";
+  import { isBinary } from "$lib/api";
+  import { fkKey, isCopied, pageSize, rowKey, rowValues, type AddedRow, type TableTab } from "$lib/state/table.svelte";
+  import { workspace } from "$lib/state/workspace.svelte";
+  import FilterBar from "./FilterBar.svelte";
   import FkLink from "./FkLink.svelte";
-  import { formatCell, isNumeric, ops } from "./grid";
-  import ProductionLock from "./ProductionLock.svelte";
+  import { formatCell, isNumeric } from "./grid";
+  import TableFooter from "./TableFooter.svelte";
 
   let { tab }: { tab: TableTab } = $props();
 
@@ -28,7 +23,6 @@
   const fks = $derived(tab.data?.foreign_keys ?? []);
   const fkColumns = $derived(new Set(fks.flatMap((fk) => fk.columns ?? [])));
   const fkIndex = (column: string) => fks.findIndex((fk) => fk.columns?.includes(column));
-  const needsValue = $derived(tab.draft.op !== Op.OpNull && tab.draft.op !== Op.OpNotNull);
 
   const readOnly = $derived(workspace.readOnly || !tab.hasKey);
 
@@ -74,24 +68,10 @@
     moveTo(gridRows.length - 1, Math.max(0, col));
   }
 
-  function addRow() {
-    tab.addRow();
-    focusNewRow();
-  }
-
   function removeAdded(added: AddedRow) {
     editing = null;
     cursor = null;
     tab.removeAdded(added);
-  }
-
-  async function openInQuery() {
-    try {
-      queries.newTab(await tab.previewChanges());
-      workspace.view = "query";
-    } catch (err) {
-      tab.saveError = errorMessage(err);
-    }
   }
 
   async function focusCell({ row, col }: Pos) {
@@ -162,72 +142,9 @@
 
   const cursorRow = $derived(cursor ? (gridRows[cursor.row] ?? null) : null);
   const cursorSaved = $derived(cursorRow && !cursorRow.added && rowKey(columns, cursorRow.cells) ? cursorRow.cells : null);
-  const cursorDeleted = $derived(cursorSaved ? (tab.pendingFor(cursorSaved)?.deleted ?? false) : false);
-
-  const control = "bg-card dark:bg-card h-8 font-mono text-xs data-[size=default]:h-8";
 </script>
 
-<form
-  class="border-border flex flex-none flex-wrap items-center gap-2 border-b px-3 py-2.5"
-  onsubmit={(e) => {
-    e.preventDefault();
-    tab.applyFilter();
-  }}
->
-  <Select.Root type="single" bind:value={() => tab.draft.column, (v) => (tab.draft.column = v)}>
-    <Select.Trigger aria-label="Cột lọc" class="{control} max-w-56">
-      <span class="truncate">{tab.draft.column || "Chọn cột"}</span>
-    </Select.Trigger>
-    <Select.Content>
-      {#each columns as column (column.name)}
-        <Select.Item value={column.name} label={column.name} class="font-mono text-xs" />
-      {/each}
-    </Select.Content>
-  </Select.Root>
-
-  <Select.Root type="single" bind:value={() => tab.draft.op, (v) => (tab.draft.op = v as Op)}>
-    <Select.Trigger aria-label="Phép so sánh" class={control}>
-      {ops.find((o) => o.value === tab.draft.op)?.label}
-    </Select.Trigger>
-    <Select.Content>
-      {#each ops as op (op.value)}
-        <Select.Item value={op.value} label={op.label} class="font-mono text-xs" />
-      {/each}
-    </Select.Content>
-  </Select.Root>
-
-  {#if needsValue}
-    <input
-      aria-label="Giá trị lọc"
-      placeholder="Nhập giá trị…"
-      autocomplete="off"
-      spellcheck={false}
-      class="border-input bg-card focus-visible:outline-ring h-8 min-w-[120px] flex-1 rounded-md border px-2.5 font-mono text-xs focus-visible:outline-2"
-      bind:value={tab.draft.value}
-    />
-  {:else}
-    <div class="flex-1"></div>
-  {/if}
-
-  <Button type="submit" class="h-8 gap-1.5 px-3.5 text-xs font-semibold">
-    <Search size={14} strokeWidth={1.8} aria-hidden="true" />Lọc
-  </Button>
-  {#if tab.filters.length}
-    <Button type="button" variant="outline" class="h-8 px-3 text-xs" onclick={() => tab.clearFilter()}>Bỏ lọc</Button>
-  {/if}
-  {#if tab.filters.length}
-    <div class="flex w-full flex-wrap items-center gap-1.5 text-xs">
-      <span class="text-muted-foreground">Đang lọc:</span>
-      {#each tab.filters as f, i (i)}
-        <span class="border-input rounded-full border px-2 py-0.5 font-mono">
-          {f.column}
-          {ops.find((o) => o.value === f.op)?.label}
-          {f.value}
-        </span>
-      {/each}
-    </div>
-  {/if}
-</form>
+<FilterBar {tab} />
 
 <div class="relative min-h-0 flex-1 overflow-auto">
   {#if tab.error}
@@ -380,82 +297,4 @@
   {/if}
 </div>
 
-<div class="border-input bg-card flex flex-none flex-wrap items-center gap-3 border-t px-3 py-2">
-  <ProductionLock />
-  {#if tab.data && !tab.hasKey}
-    <span class="text-muted-foreground text-xs">Bảng không có khoá chính nên chỉ đọc.</span>
-  {:else if !readOnly && tab.data}
-    <Button variant="outline" class="h-[30px] gap-1.5 pr-3 pl-2 text-xs" disabled={tab.saving} onclick={addRow}>
-      <Plus size={14} strokeWidth={1.8} aria-hidden="true" />Thêm dòng
-    </Button>
-    <Button
-      variant="outline"
-      class="h-[30px] px-3 text-xs"
-      disabled={tab.saving || !cursorSaved || cursorDeleted}
-      onclick={() => {
-        if (!cursorSaved) return;
-        tab.duplicateRow(cursorSaved);
-        focusNewRow();
-      }}
-    >
-      Nhân bản dòng
-    </Button>
-    <Button
-      variant="outline"
-      class="h-[30px] px-3 text-xs"
-      disabled={tab.saving || !cursorSaved}
-      onclick={() => cursorSaved && tab.toggleDelete(cursorSaved)}
-    >
-      {cursorDeleted ? "Bỏ xoá dòng" : "Xoá dòng"}
-    </Button>
-  {/if}
-  {#if tab.changeCount}
-    <span class="text-warning text-xs">{tab.changeCount} thay đổi chưa lưu</span>
-    <Button variant="outline" class="h-[30px] px-3 text-xs" onclick={() => tab.discardChanges()}>Huỷ tất cả</Button>
-    <Button variant="outline" class="h-[30px] px-3 text-xs" title="Xem SQL của các thay đổi trong màn Query" onclick={openInQuery}>
-      Xem SQL
-    </Button>
-    <Button
-      class="bg-success text-crust hover:bg-success/90 h-[30px] px-3 text-xs font-semibold"
-      disabled={tab.saving}
-      onclick={() => tab.saveChanges()}
-    >
-      {tab.saving ? "Đang lưu…" : "Commit"}
-    </Button>
-    {#if tab.saveError}
-      <span role="alert" class="text-destructive max-w-xl truncate text-xs" title={tab.saveError}>
-        Không lưu được: {tab.saveError}
-      </span>
-    {/if}
-  {:else if tab.notice}
-    <span class="text-success text-xs">{tab.notice}</span>
-  {/if}
-  {#if tab.loading && tab.data}
-    <span class="text-muted-foreground text-xs">Đang tải…</span>
-  {/if}
-  <span class="text-muted-foreground ml-auto font-mono text-[11px]">
-    {tab.total} dòng · trang {tab.page + 1}/{tab.pages}
-  </span>
-  <div class="flex gap-1">
-    <Button
-      variant="outline"
-      size="icon"
-      class="size-[30px]"
-      aria-label="Trang trước"
-      disabled={tab.page === 0 || tab.loading}
-      onclick={() => tab.goTo(tab.page - 1)}
-    >
-      <ChevronLeft size={15} strokeWidth={1.8} aria-hidden="true" />
-    </Button>
-    <Button
-      variant="outline"
-      size="icon"
-      class="size-[30px]"
-      aria-label="Trang sau"
-      disabled={tab.page >= tab.pages - 1 || tab.loading}
-      onclick={() => tab.goTo(tab.page + 1)}
-    >
-      <ChevronRight size={15} strokeWidth={1.8} aria-hidden="true" />
-    </Button>
-  </div>
-</div>
+<TableFooter {tab} {readOnly} selected={cursorSaved} onrowadded={focusNewRow} />

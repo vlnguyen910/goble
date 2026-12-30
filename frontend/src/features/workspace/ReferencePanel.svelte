@@ -2,7 +2,7 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import X from "@lucide/svelte/icons/x";
   import { isBinary } from "$lib/api";
-  import { fkKey, rowValues, type TableTab } from "$lib/state/workspace.svelte";
+  import { fkKey, rowValues, type TableTab } from "$lib/state/table.svelte";
   import FkLink from "./FkLink.svelte";
   import { formatCell } from "./grid";
 
