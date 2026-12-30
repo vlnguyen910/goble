@@ -58,43 +58,23 @@ func (c *conn) Query(ctx context.Context, query string, args ...any) (db.Rows, e
 }
 
 func (c *conn) Schemas(ctx context.Context) ([]string, error) {
-	rows, err := c.db.QueryContext(ctx, "PRAGMA database_list")
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var schemas []string
-	for rows.Next() {
+	return sqlrows.Collect(ctx, c.db, "PRAGMA database_list", func(r *sql.Rows) (string, error) {
 		var seq int
 		var name, file sql.NullString
-		if err := rows.Scan(&seq, &name, &file); err != nil {
-			return nil, err
-		}
-		schemas = append(schemas, name.String)
-	}
-	return schemas, rows.Err()
+		err := r.Scan(&seq, &name, &file)
+		return name.String, err
+	})
 }
 
 func (c *conn) Tables(ctx context.Context, schema string) ([]db.Table, error) {
 	query := fmt.Sprintf(
 		"SELECT name FROM %s.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%%' ESCAPE '\\' ORDER BY name",
 		quote(schema))
-	rows, err := c.db.QueryContext(ctx, query)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var tables []db.Table
-	for rows.Next() {
+	return sqlrows.Collect(ctx, c.db, query, func(r *sql.Rows) (db.Table, error) {
 		t := db.Table{Schema: schema}
-		if err := rows.Scan(&t.Name); err != nil {
-			return nil, err
-		}
-		tables = append(tables, t)
-	}
-	return tables, rows.Err()
+		err := r.Scan(&t.Name)
+		return t, err
+	})
 }
 
 // PRAGMA table_xinfo reports 1 for hidden virtual-table columns, 2 and 3 for generated columns.
@@ -171,23 +151,19 @@ func (c *conn) ColumnNames(ctx context.Context) (db.SchemaColumns, error) {
 }
 
 func (c *conn) addColumnNames(ctx context.Context, schema string, out db.SchemaColumns) error {
-	rows, err := c.db.QueryContext(ctx, fmt.Sprintf(`SELECT m.name, p.name
+	query := fmt.Sprintf(`SELECT m.name, p.name
 		FROM %s.sqlite_master m JOIN pragma_table_xinfo(m.name, ?) p
 		WHERE m.type IN ('table', 'view') AND m.name NOT LIKE 'sqlite\_%%' ESCAPE '\' AND p.hidden <> 1
-		ORDER BY m.name, p.cid`, quote(schema)), schema)
-	if err != nil {
-		return err
+		ORDER BY m.name, p.cid`, quote(schema))
+	names, err := sqlrows.Collect(ctx, c.db, query, func(r *sql.Rows) ([2]string, error) {
+		var n [2]string
+		err := r.Scan(&n[0], &n[1])
+		return n, err
+	}, schema)
+	for _, n := range names {
+		out.Add(schema, n[0], n[1])
 	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var table, column string
-		if err := rows.Scan(&table, &column); err != nil {
-			return err
-		}
-		out.Add(schema, table, column)
-	}
-	return rows.Err()
+	return err
 }
 
 func (c *conn) ForeignKeys(ctx context.Context, schema, table string) ([]db.ForeignKey, error) {

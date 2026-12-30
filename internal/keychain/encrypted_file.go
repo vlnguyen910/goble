@@ -12,8 +12,9 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"sync"
+
+	"github.com/vlnguyen910/goble/internal/atomicfile"
 )
 
 const (
@@ -166,7 +167,10 @@ func (f *EncryptedFile) save(secrets map[string]string) error {
 	if err != nil {
 		return fmt.Errorf("encrypted file: encode: %w", err)
 	}
-	return writeAtomic(f.path, data)
+	if err := atomicfile.Write(f.path, data); err != nil {
+		return fmt.Errorf("encrypted file: %w", err)
+	}
+	return nil
 }
 
 func (f *EncryptedFile) gcm() (cipher.AEAD, error) {
@@ -194,32 +198,4 @@ func readFileData(path string) (fileData, error) {
 		return fileData{}, ErrUnreadable
 	}
 	return fd, nil
-}
-
-func writeAtomic(path string, data []byte) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("encrypted file: create %s: %w", dir, err)
-	}
-	tmp, err := os.CreateTemp(dir, "secrets-*.tmp")
-	if err != nil {
-		return fmt.Errorf("encrypted file: create temp file: %w", err)
-	}
-	defer os.Remove(tmp.Name())
-
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return fmt.Errorf("encrypted file: write temp file: %w", err)
-	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		return fmt.Errorf("encrypted file: sync temp file: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("encrypted file: close temp file: %w", err)
-	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
-		return fmt.Errorf("encrypted file: replace %s: %w", path, err)
-	}
-	return nil
 }

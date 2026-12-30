@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"slices"
@@ -50,9 +51,7 @@ func (s *QueryStore) Save(q SavedQuery) (SavedQuery, error) {
 	}
 	q.UpdatedAt = time.Now()
 	if q.ID == "" {
-		if q.ID, err = newID(); err != nil {
-			return SavedQuery{}, err
-		}
+		q.ID = rand.Text()
 		all = append(all, q)
 	} else {
 		i := slices.IndexFunc(all, func(o SavedQuery) bool { return o.ID == q.ID && o.ConnID == q.ConnID })

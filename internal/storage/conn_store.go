@@ -2,7 +2,6 @@ package storage
 
 import (
 	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
@@ -68,11 +67,7 @@ func (s *Store) Save(c SavedConn, password string) (SavedConn, error) {
 	defer s.mu.Unlock()
 
 	if c.ID == "" {
-		id, err := newID()
-		if err != nil {
-			return SavedConn{}, err
-		}
-		c.ID = id
+		c.ID = rand.Text()
 	}
 
 	conns, err := s.load()
@@ -108,30 +103,17 @@ func (s *Store) Get(id string) (SavedConn, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	conns, err := s.load()
-	if err != nil {
-		return SavedConn{}, err
-	}
-	i := indexOf(conns, id)
-	if i < 0 {
-		return SavedConn{}, fmt.Errorf("%w: %s", ErrNotFound, id)
-	}
-	return conns[i], nil
+	return s.find(id)
 }
 
 func (s *Store) Config(id string) (connstr.ConnConfig, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	conns, err := s.load()
+	c, err := s.find(id)
 	if err != nil {
 		return connstr.ConnConfig{}, err
 	}
-	i := indexOf(conns, id)
-	if i < 0 {
-		return connstr.ConnConfig{}, fmt.Errorf("%w: %s", ErrNotFound, id)
-	}
-	c := conns[i]
 	if c.AskPassword {
 		return connstr.ConnConfig{}, fmt.Errorf("%w: %s", ErrPasswordRequired, c.Name)
 	}
@@ -189,14 +171,18 @@ func (s *Store) load() ([]SavedConn, error) { return readList[SavedConn](s.path)
 
 func (s *Store) write(conns []SavedConn) error { return writeList(s.path, conns) }
 
-func indexOf(conns []SavedConn, id string) int {
-	return slices.IndexFunc(conns, func(c SavedConn) bool { return c.ID == id })
+func (s *Store) find(id string) (SavedConn, error) {
+	conns, err := s.load()
+	if err != nil {
+		return SavedConn{}, err
+	}
+	i := indexOf(conns, id)
+	if i < 0 {
+		return SavedConn{}, fmt.Errorf("%w: %s", ErrNotFound, id)
+	}
+	return conns[i], nil
 }
 
-func newID() (string, error) {
-	b := make([]byte, 8)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("storage: generate id: %w", err)
-	}
-	return hex.EncodeToString(b), nil
+func indexOf(conns []SavedConn, id string) int {
+	return slices.IndexFunc(conns, func(c SavedConn) bool { return c.ID == id })
 }

@@ -59,42 +59,22 @@ func (c *conn) Schemas(ctx context.Context) ([]string, error) {
 	const q = `SELECT schema_name FROM information_schema.schemata
 		WHERE schema_name NOT IN ('information_schema', 'performance_schema', 'mysql', 'sys')
 		ORDER BY schema_name`
-	rows, err := c.db.QueryContext(ctx, q)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var schemas []string
-	for rows.Next() {
+	return sqlrows.Collect(ctx, c.db, q, func(r *sql.Rows) (string, error) {
 		var s string
-		if err := rows.Scan(&s); err != nil {
-			return nil, err
-		}
-		schemas = append(schemas, s)
-	}
-	return schemas, rows.Err()
+		err := r.Scan(&s)
+		return s, err
+	})
 }
 
 func (c *conn) Tables(ctx context.Context, schema string) ([]db.Table, error) {
 	const q = `SELECT table_name FROM information_schema.tables
 		WHERE table_schema = ? AND table_type = 'BASE TABLE'
 		ORDER BY table_name`
-	rows, err := c.db.QueryContext(ctx, q, schema)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var tables []db.Table
-	for rows.Next() {
+	return sqlrows.Collect(ctx, c.db, q, func(r *sql.Rows) (db.Table, error) {
 		t := db.Table{Schema: schema}
-		if err := rows.Scan(&t.Name); err != nil {
-			return nil, err
-		}
-		tables = append(tables, t)
-	}
-	return tables, rows.Err()
+		err := r.Scan(&t.Name)
+		return t, err
+	}, schema)
 }
 
 func (c *conn) Columns(ctx context.Context, schema, table string) ([]db.Column, error) {
@@ -103,46 +83,30 @@ func (c *conn) Columns(ctx context.Context, schema, table string) ([]db.Column, 
 		FROM information_schema.columns
 		WHERE table_schema = ? AND table_name = ?
 		ORDER BY ordinal_position`
-	rows, err := c.db.QueryContext(ctx, q, schema, table)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var cols []db.Column
-	for rows.Next() {
+	return sqlrows.Collect(ctx, c.db, q, func(r *sql.Rows) (db.Column, error) {
 		var col db.Column
-		var dflt sql.NullString
-		if err := rows.Scan(&col.Name, &col.Type, &col.Nullable, &dflt, &col.IsPK, &col.Generated); err != nil {
-			return nil, err
-		}
-		if dflt.Valid {
-			col.Default = &dflt.String
-		}
-		cols = append(cols, col)
-	}
-	return cols, rows.Err()
+		err := r.Scan(&col.Name, &col.Type, &col.Nullable, &col.Default, &col.IsPK, &col.Generated)
+		return col, err
+	}, schema, table)
 }
 
 func (c *conn) ColumnNames(ctx context.Context) (db.SchemaColumns, error) {
 	const q = `SELECT table_schema, table_name, column_name FROM information_schema.columns
 		WHERE table_schema NOT IN ('information_schema', 'performance_schema', 'mysql', 'sys')
 		ORDER BY table_schema, table_name, ordinal_position`
-	rows, err := c.db.QueryContext(ctx, q)
+	names, err := sqlrows.Collect(ctx, c.db, q, func(r *sql.Rows) ([3]string, error) {
+		var n [3]string
+		err := r.Scan(&n[0], &n[1], &n[2])
+		return n, err
+	})
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
 	out := db.SchemaColumns{}
-	for rows.Next() {
-		var schema, table, column string
-		if err := rows.Scan(&schema, &table, &column); err != nil {
-			return nil, err
-		}
-		out.Add(schema, table, column)
+	for _, n := range names {
+		out.Add(n[0], n[1], n[2])
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 func (c *conn) ForeignKeys(ctx context.Context, schema, table string) ([]db.ForeignKey, error) {
@@ -150,30 +114,22 @@ func (c *conn) ForeignKeys(ctx context.Context, schema, table string) ([]db.Fore
 		FROM information_schema.key_column_usage
 		WHERE table_schema = ? AND table_name = ? AND referenced_table_name IS NOT NULL
 		ORDER BY constraint_name, ordinal_position`
-	rows, err := c.db.QueryContext(ctx, q, schema, table)
+	parts, err := sqlrows.Collect(ctx, c.db, q, func(r *sql.Rows) (db.ForeignKey, error) {
+		fk := db.ForeignKey{Columns: make([]string, 1), RefColumns: make([]string, 1)}
+		err := r.Scan(&fk.Name, &fk.RefSchema, &fk.RefTable, &fk.Columns[0], &fk.RefColumns[0])
+		return fk, err
+	}, schema, table)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
 	var fks []db.ForeignKey
-	for rows.Next() {
-		var name, refSchema, refTable, col, refCol string
-		if err := rows.Scan(&name, &refSchema, &refTable, &col, &refCol); err != nil {
-			return nil, err
-		}
-		if n := len(fks); n > 0 && fks[n-1].Name == name {
-			fks[n-1].Columns = append(fks[n-1].Columns, col)
-			fks[n-1].RefColumns = append(fks[n-1].RefColumns, refCol)
+	for _, part := range parts {
+		if n := len(fks); n > 0 && fks[n-1].Name == part.Name {
+			fks[n-1].Columns = append(fks[n-1].Columns, part.Columns...)
+			fks[n-1].RefColumns = append(fks[n-1].RefColumns, part.RefColumns...)
 			continue
 		}
-		fks = append(fks, db.ForeignKey{
-			Name:       name,
-			Columns:    []string{col},
-			RefSchema:  refSchema,
-			RefTable:   refTable,
-			RefColumns: []string{refCol},
-		})
+		fks = append(fks, part)
 	}
-	return fks, rows.Err()
+	return fks, nil
 }
