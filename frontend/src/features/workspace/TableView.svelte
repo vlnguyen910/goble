@@ -29,7 +29,6 @@
   const fkColumns = $derived(new Set(fks.flatMap((fk) => fk.columns ?? [])));
   const fkIndex = (column: string) => fks.findIndex((fk) => fk.columns?.includes(column));
   const needsValue = $derived(tab.draft.op !== Op.OpNull && tab.draft.op !== Op.OpNotNull);
-  const total = $derived(tab.data?.total ?? 0);
 
   const readOnly = $derived(workspace.readOnly || !tab.hasKey);
 
@@ -435,7 +434,7 @@
     <span class="text-muted-foreground text-xs">Đang tải…</span>
   {/if}
   <span class="text-muted-foreground ml-auto font-mono text-[11px]">
-    {total} dòng · trang {tab.page + 1}/{tab.pages}
+    {tab.total} dòng · trang {tab.page + 1}/{tab.pages}
   </span>
   <div class="flex gap-1">
     <Button

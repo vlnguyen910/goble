@@ -32,7 +32,7 @@ type TablePage struct {
 	Columns     []db.Column     `json:"columns"`
 	ForeignKeys []db.ForeignKey `json:"foreign_keys"`
 	Rows        [][]any         `json:"rows"`
-	Total       int64           `json:"total"`
+	Total       *int64          `json:"total"`
 }
 
 type DatabaseService struct {
@@ -59,12 +59,12 @@ func (s *DatabaseService) ListTables(ctx context.Context, id, schema string) ([]
 	return conn.Tables(ctx, schema)
 }
 
-func (s *DatabaseService) FetchTablePage(ctx context.Context, id string, b db.Browse) (TablePage, error) {
+func (s *DatabaseService) FetchTablePage(ctx context.Context, id string, b db.Browse, withCount bool) (TablePage, error) {
 	if b.Limit <= 0 {
 		b.Limit = defaultLimit
 	}
 	b.Limit = min(b.Limit, maxPageSize)
-	return s.fetchPage(ctx, id, b, true)
+	return s.fetchPage(ctx, id, b, withCount)
 }
 
 func (s *DatabaseService) FindRowByKey(ctx context.Context, id, schema, table string, key map[string]string) (TablePage, error) {
@@ -180,12 +180,12 @@ func (s *DatabaseService) fetchPage(ctx context.Context, id string, b db.Browse,
 	if page.ForeignKeys == nil {
 		page.ForeignKeys = []db.ForeignKey{}
 	}
-	page.Total = int64(len(res.Rows))
 	if withCount {
-		page.Total, err = queryCount(ctx, conn, q.Count, q.Args)
+		total, err := queryCount(ctx, conn, q.Count, q.Args)
 		if err != nil {
 			return TablePage{}, err
 		}
+		page.Total = &total
 	}
 	return page, nil
 }

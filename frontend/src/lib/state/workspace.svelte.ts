@@ -88,6 +88,7 @@ export class TableTab {
   sort: Sort | null = $state(null);
   page = $state(0);
   data: TablePage | null = $state(null);
+  total = $state(0);
   loading = $state(false);
   error = $state("");
   trail: RefStep[] = $state([]);
@@ -98,11 +99,12 @@ export class TableTab {
   saveError = $state("");
   saving = $state(false);
 
-  pages = $derived(Math.max(1, Math.ceil((this.data?.total ?? 0) / pageSize)));
+  pages = $derived(Math.max(1, Math.ceil(this.total / pageSize)));
   hasKey = $derived(this.data?.columns?.some((c) => c.is_pk) ?? false);
   changeCount = $derived(Object.keys(this.pending).length + this.added.length);
 
   #request: ReturnType<typeof DatabaseService.FetchTablePage> | null = null;
+  #counted = false;
 
   constructor(connId: string, schema: string, table: string) {
     this.connId = connId;
@@ -111,21 +113,36 @@ export class TableTab {
     this.key = `${schema}.${table}`;
   }
 
-  async load() {
+  // Counting a large table is slow, so paging and sorting reuse the last total.
+  async load(recount = true): Promise<void> {
     this.#request?.cancel();
-    const request = DatabaseService.FetchTablePage(this.connId, {
-      schema: this.schema,
-      table: this.table,
-      filters: this.filters,
-      sort: this.sort,
-      limit: pageSize,
-      offset: this.page * pageSize,
-    });
+    if (recount) this.#counted = false;
+    const withCount = !this.#counted;
+    const request = DatabaseService.FetchTablePage(
+      this.connId,
+      {
+        schema: this.schema,
+        table: this.table,
+        filters: this.filters,
+        sort: this.sort,
+        limit: pageSize,
+        offset: this.page * pageSize,
+      },
+      withCount,
+    );
     this.#request = request;
     this.loading = true;
     try {
       const data = await request;
       if (request !== this.#request) return;
+      if (data.total !== null) {
+        this.total = data.total;
+        this.#counted = true;
+      }
+      if (!data.rows?.length && this.page > 0) {
+        if (withCount) this.page = Math.min(this.page, this.pages) - 1;
+        return await this.load();
+      }
       this.data = data;
       this.error = "";
       if (!this.draft.column) this.draft.column = data.columns?.[0]?.name ?? "";
@@ -311,14 +328,14 @@ export class TableTab {
     else this.sort = null;
     this.page = 0;
     this.source = "";
-    this.load();
+    this.load(false);
   }
 
   goTo(page: number) {
     if (page < 0 || page >= this.pages || page === this.page) return;
     this.page = page;
     this.source = "";
-    this.load();
+    this.load(false);
   }
 }
 

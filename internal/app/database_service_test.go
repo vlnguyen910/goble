@@ -124,17 +124,30 @@ func TestRunQueryErrors(t *testing.T) {
 	}
 }
 
+func TestFetchTablePageWithoutCount(t *testing.T) {
+	e := newEnv(t)
+	id := e.seed(t)
+
+	page, err := e.dbs.FetchTablePage(context.Background(), id, db.Browse{Schema: "main", Table: "users", Limit: 2}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Rows) != 2 || page.Total != nil {
+		t.Errorf("rows = %d, total = %v, want 2 rows and no total", len(page.Rows), page.Total)
+	}
+}
+
 func TestFetchTablePage(t *testing.T) {
 	e := newEnv(t)
 	id := e.seed(t)
 	ctx := context.Background()
 
-	page, err := e.dbs.FetchTablePage(ctx, id, db.Browse{Schema: "main", Table: "users", Limit: 2, Offset: 2})
+	page, err := e.dbs.FetchTablePage(ctx, id, db.Browse{Schema: "main", Table: "users", Limit: 2, Offset: 2}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if page.Total != 5 {
-		t.Errorf("Total = %d, want 5", page.Total)
+	if page.Total == nil || *page.Total != 5 {
+		t.Errorf("Total = %v, want 5", page.Total)
 	}
 	if got := names(page.Rows); !slices.Equal(got, []string{"chi", "dung"}) {
 		t.Errorf("rows = %v, want [chi dung]", got)
@@ -150,12 +163,12 @@ func TestFetchTablePage(t *testing.T) {
 		Schema: "main", Table: "users",
 		Filters: []db.Filter{{Column: "name", Op: db.OpContains, Value: "N"}},
 		Sort:    &db.Sort{Column: "name", Desc: true},
-	})
+	}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := names(page.Rows); !slices.Equal(got, []string{"dung", "binh", "an"}) || page.Total != 3 {
-		t.Errorf("filtered rows = %v (total %d), want [dung binh an] (3)", got, page.Total)
+	if got := names(page.Rows); !slices.Equal(got, []string{"dung", "binh", "an"}) || page.Total == nil || *page.Total != 3 {
+		t.Errorf("filtered rows = %v (total %v), want [dung binh an] (3)", got, page.Total)
 	}
 }
 
@@ -167,15 +180,15 @@ func TestFetchTablePageForeignKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	page, err := e.dbs.FetchTablePage(ctx, id, db.Browse{Schema: "main", Table: "posts"})
+	page, err := e.dbs.FetchTablePage(ctx, id, db.Browse{Schema: "main", Table: "posts"}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(page.ForeignKeys) != 1 || page.ForeignKeys[0].RefTable != "users" {
 		t.Errorf("ForeignKeys = %+v", page.ForeignKeys)
 	}
-	if page.Rows == nil || page.Total != 0 {
-		t.Errorf("empty table: rows %v, total %d", page.Rows, page.Total)
+	if page.Rows == nil || page.Total == nil || *page.Total != 0 {
+		t.Errorf("empty table: rows %v, total %v", page.Rows, page.Total)
 	}
 }
 
@@ -184,10 +197,10 @@ func TestFetchTablePageErrors(t *testing.T) {
 	id := e.seed(t)
 	ctx := context.Background()
 
-	if _, err := e.dbs.FetchTablePage(ctx, id, db.Browse{Schema: "main", Table: "nope"}); !errors.Is(err, app.ErrTableNotFound) {
+	if _, err := e.dbs.FetchTablePage(ctx, id, db.Browse{Schema: "main", Table: "nope"}, true); !errors.Is(err, app.ErrTableNotFound) {
 		t.Errorf("unknown table: got %v, want ErrTableNotFound", err)
 	}
-	_, err := e.dbs.FetchTablePage(ctx, id, db.Browse{Schema: "main", Table: "users", Sort: &db.Sort{Column: "nope"}})
+	_, err := e.dbs.FetchTablePage(ctx, id, db.Browse{Schema: "main", Table: "users", Sort: &db.Sort{Column: "nope"}}, true)
 	if !errors.Is(err, db.ErrUnknownColumn) {
 		t.Errorf("unknown column: got %v, want ErrUnknownColumn", err)
 	}

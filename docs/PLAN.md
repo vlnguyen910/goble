@@ -150,7 +150,7 @@ Xong khi: không còn lỗi nghiêm trọng nào; cài đặt xong là chạy, k
 | Wails v3 có thể chưa ổn định | Kiểm tra ở Phase 0, ghim phiên bản, tách binding thành một lớp mỏng |
 | Keychain trên Linux cần Secret Service | Spike ở Phase 0, có phương án dự phòng |
 | Khác biệt giữa các dialect DB | Dùng `db.Conn` interface, test tích hợp cho từng DB |
-| Hiệu năng với bảng lớn | Phân trang phía server, virtual scroll, lookup theo lô, đếm lazy |
+| Hiệu năng với bảng lớn | Phân trang phía server, virtual scroll, chỉ đếm lại khi mở bảng, đổi bộ lọc hoặc lưu thay đổi |
 | Chi phí và thời gian ký số | Đăng ký chứng chỉ từ Phase 4 |
 | Phình phạm vi | Khóa phạm vi MVP, việc mới đưa vào Phase 7 |
 
