@@ -65,9 +65,7 @@ func (s *ConnectionService) Test(ctx context.Context, f ConnForm) error {
 	if err != nil {
 		return err
 	}
-	defer conn.Close()
-
-	return conn.Ping(ctx)
+	return conn.Close()
 }
 
 func (s *ConnectionService) Connect(ctx context.Context, f ConnForm) (string, error) {

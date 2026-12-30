@@ -48,7 +48,7 @@ func TestMemory(t *testing.T) {
 
 func TestOSKeyring(t *testing.T) {
 	keyring.MockInit()
-	s := keychain.NewOSKeyring()
+	s := keychain.OSKeyring{}
 	contract(t, s)
 
 	if err := s.Set("conn-1", "secret"); err != nil {

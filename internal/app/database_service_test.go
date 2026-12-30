@@ -49,26 +49,6 @@ func TestListSchemasAndTables(t *testing.T) {
 	}
 }
 
-func TestListColumns(t *testing.T) {
-	e := newEnv(t)
-	id := e.seed(t)
-
-	cols, err := e.dbs.ListColumns(context.Background(), id, "main", "users")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var names []string
-	for _, c := range cols {
-		names = append(names, c.Name)
-	}
-	if !reflect.DeepEqual(names, []string{"id", "name", "avatar"}) {
-		t.Errorf("column names = %v", names)
-	}
-	if !cols[0].IsPK {
-		t.Error("id is not marked as primary key")
-	}
-}
-
 func TestRunQueryLimit(t *testing.T) {
 	e := newEnv(t)
 	id := e.seed(t)

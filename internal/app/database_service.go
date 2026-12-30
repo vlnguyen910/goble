@@ -59,14 +59,6 @@ func (s *DatabaseService) ListTables(ctx context.Context, id, schema string) ([]
 	return conn.Tables(ctx, schema)
 }
 
-func (s *DatabaseService) ListColumns(ctx context.Context, id, schema, table string) ([]db.Column, error) {
-	conn, err := s.sessions.Connect(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	return conn.Columns(ctx, schema, table)
-}
-
 func (s *DatabaseService) FetchTablePage(ctx context.Context, id string, b db.Browse) (TablePage, error) {
 	if b.Limit <= 0 {
 		b.Limit = defaultLimit

@@ -20,15 +20,15 @@ In short:
 | Problem | Approach |
 | --- | --- |
 | Runtime dependency | Go compiles to a single binary per OS (macOS, Windows, Linux); nothing else to install |
-| Slow relational browsing | FK cells render as links: hover to preview the referenced row, click to open it in a side panel with breadcrumbs; each row lists the tables referencing it, with counts |
-| Slow connection setup | Paste a connection string (`postgres://…`, `mysql://…`, `sqlite:///…`) or point to a `.env` file's `DATABASE_URL`; it is parsed into an editable form |
+| Slow relational browsing | FK cells render as links: click one to open the referenced row in a side panel with breadcrumbs. Hover preview and back-references are deferred |
+| Slow connection setup | Paste a connection string (`postgres://…`, `mysql://…`, `sqlite:///…`); it is parsed into an editable form |
 
 ### MVP scope
 
 1. Connect to PostgreSQL, MySQL and SQLite via connection string or form; passwords stored in the OS keychain.
 2. Schema/table sidebar; data grid with pagination, filtering and sorting.
-3. Two-way foreign key navigation.
-4. Inline cell editing with a SQL preview of pending changes before commit.
+3. Foreign key navigation through several levels; back-references are deferred.
+4. Inline cell editing saved in one transaction; pending SQL can be opened in the Query screen.
 5. SQL editor with schema-aware autocomplete and saved queries.
 
 **Later:** SSH tunnel, SQL Server, MongoDB, Redis, ERD generated from schema, schema diff.
@@ -45,14 +45,14 @@ In short:
 │ Go core                                                │
 │   Connections · URL parser · Schema + FK · Query       │
 └───────────────┬────────────────────────────────────────┘
-                │ common Driver interface
+                │ common db.Conn interface
 ┌───────────────▼────────────────────────────────────────┐
 │ Adapters & storage                                     │
 │   PostgreSQL · MySQL · SQLite · OS keychain            │
 └────────────────────────────────────────────────────────┘
 ```
 
-All database access, connection string parsing and FK lookups live in Go. FK lookups are batched per page (`WHERE id IN (…)`) to avoid N+1 queries. The frontend only renders and calls bindings.
+All database access, connection string parsing and FK lookups live in Go. A referenced row is looked up only when its FK cell is clicked, so a page never causes N+1 queries. The frontend only renders and calls bindings.
 
 ## Tech stack
 
@@ -61,12 +61,11 @@ All database access, connection string parsing and FK lookups live in Go. FK loo
 | Desktop shell | [Wails v3](https://github.com/wailsapp/wails) |
 | Backend | Go |
 | Frontend | Svelte 5 + TypeScript |
-| Data grid | TanStack Table + TanStack Virtual |
+| Data grid | Hand-written `<table>`, paged on the server |
 | SQL editor | CodeMirror 6 |
 | PostgreSQL driver | `jackc/pgx` v5 |
 | MySQL / MariaDB driver | `go-sql-driver/mysql` |
 | SQLite driver | `modernc.org/sqlite` (pure Go, no CGO) |
 | Secrets | `zalando/go-keyring` |
-| SSH tunnel | `golang.org/x/crypto/ssh` |
 | Testing | `testcontainers-go` |
-| Build & release | Wails CLI + GitHub Actions |
+| Build & release | Wails CLI (GitHub Actions planned) |

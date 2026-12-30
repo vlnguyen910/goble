@@ -9,7 +9,7 @@
 - **DBeaver** is powerful but runs on Java, which conflicts with other projects' JVM versions, and its UI is cluttered.
 - **TablePlus** is clean but has no FK navigation and no connection string support.
 
-Goble targets three problems: no runtime dependency, fast relational browsing (FK preview and back-references), and fast connection setup (paste a URL).
+Goble targets three problems: no runtime dependency, fast relational browsing (following foreign keys without leaving the grid), and fast connection setup (paste a URL).
 
 ## Learning goal
 
@@ -24,8 +24,8 @@ This is a personal project to learn Go in depth. Favor idiomatic Go and clear de
 **MVP:**
 1. Connect to PostgreSQL, MySQL, SQLite via connection string or form; passwords in the OS keychain.
 2. Schema/table sidebar; data grid with pagination, filtering, sorting.
-3. Two-way foreign key navigation.
-4. Inline cell editing with SQL preview before commit.
+3. Foreign key navigation: open the referenced row in a side panel and keep following. Back-references and hover preview are deferred.
+4. Inline cell editing saved in one transaction; "Xem SQL" opens the pending SQL in the Query screen.
 5. SQL editor with schema-aware autocomplete and saved queries.
 
 **Later:** SSH tunnel, SQL Server, MongoDB, Redis, ERD from schema, schema diff.
@@ -34,9 +34,9 @@ This is a personal project to learn Go in depth. Favor idiomatic Go and clear de
 
 - **Frontend**: Svelte 5 + TypeScript in the OS webview. Renders UI only.
 - **Go core**: all DB access, connection string parsing, schema and FK lookups, queries.
-- **Adapters**: PostgreSQL, MySQL, SQLite, and OS keychain, all behind a common `Driver` interface.
+- **Adapters**: PostgreSQL, MySQL, SQLite, and OS keychain, with every database behind the common `db.Conn` interface.
 - Frontend talks to Go through Wails bindings.
-- FK lookups are batched per page (`WHERE id IN (…)`) to avoid N+1 queries.
+- A referenced row is looked up only when its FK cell is clicked, so a page never causes N+1 queries.
 
 ## Tech stack
 
@@ -44,12 +44,11 @@ This is a personal project to learn Go in depth. Favor idiomatic Go and clear de
 | --- | --- |
 | Desktop shell | Wails v3 |
 | Frontend | Svelte 5 + TypeScript |
-| Data grid | TanStack Table + TanStack Virtual |
+| Data grid | Hand-written `<table>`, paged on the server |
 | SQL editor | CodeMirror 6 |
 | PostgreSQL | `jackc/pgx` v5 |
 | MySQL / MariaDB | `go-sql-driver/mysql` |
 | SQLite | `modernc.org/sqlite` (pure Go, no CGO) |
 | Secrets | `zalando/go-keyring` |
-| SSH tunnel | `golang.org/x/crypto/ssh` |
 | Testing | `testcontainers-go` |
-| Build & release | Wails CLI + GitHub Actions |
+| Build & release | Wails CLI (GitHub Actions planned) |

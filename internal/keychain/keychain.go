@@ -64,10 +64,6 @@ func (m *Memory) Delete(id string) error {
 
 type OSKeyring struct{}
 
-func NewOSKeyring() OSKeyring {
-	return OSKeyring{}
-}
-
 func (OSKeyring) Set(id, secret string) error {
 	if err := keyring.Set(service, id, secret); err != nil {
 		return fmt.Errorf("keychain set: %w", err)
