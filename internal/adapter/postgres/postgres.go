@@ -16,6 +16,7 @@ import (
 
 func init() {
 	db.Register(connstr.DriverPostgres, Open)
+	db.RegisterClassifier(classify)
 }
 
 type conn struct {

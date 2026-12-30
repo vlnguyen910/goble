@@ -13,6 +13,7 @@ import (
 	_ "github.com/vlnguyen910/goble/internal/adapter/sqlite"
 	"github.com/vlnguyen910/goble/internal/app"
 	"github.com/vlnguyen910/goble/internal/keychain"
+	"github.com/vlnguyen910/goble/internal/logging"
 	"github.com/vlnguyen910/goble/internal/storage"
 )
 
@@ -32,14 +33,31 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	cacheDir, err := os.UserCacheDir()
+	if err != nil {
+		return err
+	}
+	logPath := filepath.Join(cacheDir, appName, appName+".log")
+	logs, err := logging.Open(logPath)
+	if err != nil {
+		return err
+	}
+	defer logs.Close()
+	log := logs.App
+	log.Info("starting", "log_file", logPath)
+
 	secrets, err := keychain.Detect(filepath.Join(dir, appName, "secrets.enc"), keychain.MachineIDPath)
 	if err != nil {
 		return err
 	}
 	store := storage.New(filepath.Join(dir, appName, "connections.json"), secrets)
 	queries := storage.NewQueryStore(filepath.Join(dir, appName, "queries.json"))
-	sessions := app.NewSessions(store)
-	defer sessions.DisconnectAll()
+	sessions := app.NewSessions(store, log)
+	defer func() {
+		if err := sessions.DisconnectAll(); err != nil {
+			log.Warn("disconnect on exit", "err", err)
+		}
+	}()
 
 	wapp := application.New(application.Options{
 		Name: appName,
@@ -48,6 +66,8 @@ func run() error {
 			application.NewService(app.NewDatabaseService(sessions)),
 			application.NewService(app.NewQueryService(store, queries, sessions)),
 		},
+		Logger:       logs.Wails,
+		MarshalError: app.MarshalError(log),
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
 		},
@@ -63,5 +83,9 @@ func run() error {
 		URL:    "/",
 	})
 
-	return wapp.Run()
+	if err := wapp.Run(); err != nil {
+		log.Error("app exited", "err", err)
+		return err
+	}
+	return nil
 }

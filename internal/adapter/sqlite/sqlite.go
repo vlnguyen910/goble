@@ -17,6 +17,7 @@ import (
 
 func init() {
 	db.Register(connstr.DriverSQLite, Open)
+	db.RegisterClassifier(classify)
 }
 
 type conn struct {

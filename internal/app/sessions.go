@@ -3,7 +3,9 @@ package app
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"sync"
+	"time"
 
 	"github.com/vlnguyen910/goble/internal/connstr"
 	"github.com/vlnguyen910/goble/internal/db"
@@ -28,12 +30,13 @@ func (s *session) close() error {
 
 type Sessions struct {
 	store *storage.Store
+	log   *slog.Logger
 	mu    sync.Mutex
 	conns map[string]*session
 }
 
-func NewSessions(s *storage.Store) *Sessions {
-	return &Sessions{store: s, conns: map[string]*session{}}
+func NewSessions(s *storage.Store, log *slog.Logger) *Sessions {
+	return &Sessions{store: s, log: log, conns: map[string]*session{}}
 }
 
 func (s *Sessions) Connect(ctx context.Context, id string) (db.Conn, error) {
@@ -52,7 +55,7 @@ func (s *Sessions) Connect(ctx context.Context, id string) (db.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	conn, err := db.Open(ctx, cfg)
+	conn, err := s.open(ctx, id, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +65,7 @@ func (s *Sessions) Connect(ctx context.Context, id string) (db.Conn, error) {
 }
 
 func (s *Sessions) ConnectWith(ctx context.Context, id string, cfg connstr.ConnConfig, readOnly bool) error {
-	conn, err := db.Open(ctx, cfg)
+	conn, err := s.open(ctx, id, cfg)
 	if err != nil {
 		return err
 	}
@@ -107,7 +110,18 @@ func (s *Sessions) Disconnect(id string) error {
 	if !ok {
 		return nil
 	}
+	s.log.Info("disconnected", "conn", id)
 	return sess.close()
+}
+
+func (s *Sessions) open(ctx context.Context, id string, cfg connstr.ConnConfig) (db.Conn, error) {
+	start := time.Now()
+	conn, err := db.Open(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	s.log.Info("connected", "conn", id, "driver", cfg.Driver.String(), "took", time.Since(start).Round(time.Millisecond))
+	return conn, nil
 }
 
 func (s *Sessions) tab(id, tabID string, create bool) *queryTab {

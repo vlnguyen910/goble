@@ -3,6 +3,7 @@ package app_test
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"path/filepath"
 	"testing"
 
@@ -28,7 +29,7 @@ func newEnv(t *testing.T) *env {
 	mem := keychain.NewMemory()
 	store := storage.New(filepath.Join(dir, "connections.json"), mem)
 	saved := storage.NewQueryStore(filepath.Join(dir, "queries.json"))
-	sessions := app.NewSessions(store)
+	sessions := app.NewSessions(store, slog.New(slog.DiscardHandler))
 	t.Cleanup(func() { sessions.DisconnectAll() })
 	return &env{
 		dir:      dir,

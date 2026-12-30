@@ -85,7 +85,26 @@ func TestRegistered(t *testing.T) {
 func TestOpenWrongPassword(t *testing.T) {
 	cfg := testCfg
 	cfg.Password = "wrong"
-	if _, err := postgres.Open(context.Background(), cfg); err == nil {
-		t.Error("expected authentication error")
+	_, err := postgres.Open(context.Background(), cfg)
+	if got := db.Kind(err); got != db.ErrAuthFailed {
+		t.Errorf("Kind(%v) = %v, want %v", err, got, db.ErrAuthFailed)
+	}
+}
+
+func TestOpenUnknownDatabase(t *testing.T) {
+	cfg := testCfg
+	cfg.Database = "missing"
+	_, err := postgres.Open(context.Background(), cfg)
+	if got := db.Kind(err); got != db.ErrDatabaseNotFound {
+		t.Errorf("Kind(%v) = %v, want %v", err, got, db.ErrDatabaseNotFound)
+	}
+}
+
+func TestOpenUnreachable(t *testing.T) {
+	cfg := testCfg
+	cfg.Host, cfg.Port = "127.0.0.1", 1
+	_, err := postgres.Open(context.Background(), cfg)
+	if got := db.Kind(err); got != db.ErrUnreachable {
+		t.Errorf("Kind(%v) = %v, want %v", err, got, db.ErrUnreachable)
 	}
 }

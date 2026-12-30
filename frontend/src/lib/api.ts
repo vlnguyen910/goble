@@ -4,6 +4,7 @@ export * as QueryService from "../../bindings/github.com/vlnguyen910/goble/inter
 export type { SavedConn, SavedQuery } from "../../bindings/github.com/vlnguyen910/goble/internal/storage/models";
 export type { ConnForm, StatementResult, TablePage } from "../../bindings/github.com/vlnguyen910/goble/internal/app/models";
 export type { Browse, Change, Column, Filter, ForeignKey, SchemaColumns, Sort, Table } from "../../bindings/github.com/vlnguyen910/goble/internal/db/models";
+export { errorMessage } from "./errors";
 export { ChangeKind, Op } from "../../bindings/github.com/vlnguyen910/goble/internal/db/models";
 
 export type Binary = { kind: "binary"; size: number };
@@ -11,9 +12,4 @@ export type Cell = string | Binary | null;
 
 export function isBinary(cell: unknown): cell is Binary {
   return typeof cell === "object" && cell !== null && (cell as Binary).kind === "binary";
-}
-
-export function errorMessage(err: unknown): string {
-  if (err instanceof Error) return err.message;
-  return String(err);
 }

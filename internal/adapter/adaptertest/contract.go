@@ -368,6 +368,7 @@ func Run(t *testing.T, conn db.Conn, schema string) {
 	})
 
 	t.Run("Inserts", func(t *testing.T) { runInserts(t, conn, schema) })
+	t.Run("ErrorKinds", func(t *testing.T) { runErrorKinds(t, conn, schema) })
 	t.Run("ColumnNames", func(t *testing.T) {
 		got, err := conn.ColumnNames(ctx)
 		if err != nil {
@@ -380,6 +381,32 @@ func Run(t *testing.T, conn db.Conn, schema string) {
 	t.Run("Session", func(t *testing.T) { runSession(t, conn) })
 	t.Run("Session/ReadOnly", func(t *testing.T) { runReadOnly(t, conn) })
 	t.Run("Session/Cancel", func(t *testing.T) { runCancel(t, conn) })
+}
+
+func runErrorKinds(t *testing.T, conn db.Conn, schema string) {
+	ctx := context.Background()
+	users := conn.Dialect().Ident(schema, "users")
+	tests := []struct {
+		name string
+		sql  string
+		want error
+	}{
+		{"Unique", "INSERT INTO " + users + " (id, name) VALUES (1, 'dup')", db.ErrUniqueViolation},
+		{"NotNull", "INSERT INTO " + users + " (id, name) VALUES (99, NULL)", db.ErrNotNullViolation},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tx, err := conn.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tx.Rollback(ctx)
+			_, err = tx.Exec(ctx, tt.sql)
+			if got := db.Kind(err); got != tt.want {
+				t.Errorf("Kind(%v) = %v, want %v", err, got, tt.want)
+			}
+		})
+	}
 }
 
 func runInserts(t *testing.T, conn db.Conn, schema string) {

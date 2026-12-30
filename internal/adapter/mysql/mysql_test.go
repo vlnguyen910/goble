@@ -82,7 +82,27 @@ func TestRegistered(t *testing.T) {
 func TestOpenWrongPassword(t *testing.T) {
 	cfg := testCfg
 	cfg.Password = "wrong"
-	if _, err := mysql.Open(context.Background(), cfg); err == nil {
-		t.Error("expected authentication error")
+	_, err := mysql.Open(context.Background(), cfg)
+	if got := db.Kind(err); got != db.ErrAuthFailed {
+		t.Errorf("Kind(%v) = %v, want %v", err, got, db.ErrAuthFailed)
+	}
+}
+
+func TestOpenUnknownDatabase(t *testing.T) {
+	cfg := testCfg
+	cfg.Database = "missing"
+	_, err := mysql.Open(context.Background(), cfg)
+	// MySQL hides whether a database exists from users without global privileges.
+	if got := db.Kind(err); got != db.ErrPermissionDenied {
+		t.Errorf("Kind(%v) = %v, want %v", err, got, db.ErrPermissionDenied)
+	}
+}
+
+func TestOpenUnreachable(t *testing.T) {
+	cfg := testCfg
+	cfg.Host, cfg.Port = "127.0.0.1", 1
+	_, err := mysql.Open(context.Background(), cfg)
+	if got := db.Kind(err); got != db.ErrUnreachable {
+		t.Errorf("Kind(%v) = %v, want %v", err, got, db.ErrUnreachable)
 	}
 }

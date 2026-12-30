@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"crypto/rand"
-	"errors"
 
 	"github.com/vlnguyen910/goble/internal/connstr"
 	"github.com/vlnguyen910/goble/internal/db"
@@ -97,7 +96,7 @@ func (s *ConnectionService) Disconnect(id string) error {
 
 func (s *ConnectionService) Save(f ConnForm) (storage.SavedConn, error) {
 	if f.Name == "" {
-		return storage.SavedConn{}, errors.New("name is required")
+		return storage.SavedConn{}, ErrNameRequired
 	}
 
 	resolve := s.resolve

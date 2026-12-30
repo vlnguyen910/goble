@@ -14,6 +14,7 @@ import (
 
 func init() {
 	db.Register(connstr.DriverMySQL, Open)
+	db.RegisterClassifier(classify)
 }
 
 type conn struct {
