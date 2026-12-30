@@ -29,7 +29,7 @@ In short:
 2. Schema/table sidebar; data grid with pagination, filtering and sorting.
 3. Two-way foreign key navigation.
 4. Inline cell editing with a SQL preview of pending changes before commit.
-5. SQL editor with schema-aware autocomplete, saved queries, CSV/JSON export.
+5. SQL editor with schema-aware autocomplete and saved queries.
 
 **Later:** SSH tunnel, SQL Server, MongoDB, Redis, ERD generated from schema, schema diff.
 

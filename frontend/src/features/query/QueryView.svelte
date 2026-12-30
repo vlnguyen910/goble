@@ -3,7 +3,6 @@
   import Play from "@lucide/svelte/icons/play";
   import Square from "@lucide/svelte/icons/square";
   import { onMount } from "svelte";
-  import { ExportFormat } from "$lib/api";
   import { Button } from "$lib/components/ui/button";
   import type { ActiveSession } from "$lib/state/connections.svelte";
   import { queries } from "$lib/state/query.svelte";
@@ -19,7 +18,6 @@
 
   const tab = $derived(queries.active);
   const defaultSchema = $derived({ postgres: "public", sqlite: "main" }[session.driver] ?? session.database);
-  const canExport = $derived(!!tab?.result?.columns?.length && !tab.result.error);
 
   const tone = { ok: "text-success", error: "text-destructive", info: "text-muted-foreground" };
   const segment =
@@ -94,12 +92,6 @@
 
     <div class="border-input bg-card flex min-h-[51px] flex-none flex-wrap items-center gap-3 border-t px-3 py-2.5">
       <ProductionLock />
-      {#if tab.exporting}
-        <Button variant="outline" class="h-[30px] px-3 text-xs" onclick={() => tab.cancelExport()}>Dừng xuất</Button>
-      {:else if canExport}
-        <Button variant="outline" class="h-[30px] px-3 text-xs" onclick={() => tab.export(ExportFormat.ExportCSV)}>Xuất CSV</Button>
-        <Button variant="outline" class="h-[30px] px-3 text-xs" onclick={() => tab.export(ExportFormat.ExportJSON)}>Xuất JSON</Button>
-      {/if}
       {#if tab.inTx}
         <span class="text-warning text-xs">Transaction đang mở</span>
         <Button

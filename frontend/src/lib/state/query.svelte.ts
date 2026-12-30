@@ -1,12 +1,9 @@
 import type { EditorState } from "@codemirror/state";
-import { Dialogs } from "@wailsio/runtime";
-import { errorMessage, ExportFormat, QueryService, type SavedQuery, type SchemaColumns, type StatementResult } from "$lib/api";
+import { errorMessage, QueryService, type SavedQuery, type SchemaColumns, type StatementResult } from "$lib/api";
 import type { ActiveSession } from "./connections.svelte";
 import { workspace } from "./workspace.svelte";
 
 type Message = { text: string; tone: "ok" | "error" | "info" };
-
-const quiet: Message = { text: "", tone: "info" };
 
 export class QueryTab {
   readonly id = crypto.randomUUID();
@@ -23,14 +20,13 @@ export class QueryTab {
   inTx = $state(false);
   results: StatementResult[] = $state.raw([]);
   activeResult = $state(0);
-  message: Message = $state.raw(quiet);
+  message: Message = $state.raw({ text: "", tone: "info" });
   editor: EditorState | null = null;
 
   dirty = $derived(this.sql !== this.savedSql && this.sql.trim() !== "");
   result = $derived(this.results[this.activeResult]);
 
   #cancelled = false;
-  #export: ReturnType<typeof QueryService.Export> | null = null;
 
   constructor(connId: string, title: string, sql = "") {
     this.connId = connId;
@@ -91,35 +87,6 @@ export class QueryTab {
     } finally {
       this.finishing = false;
     }
-  }
-
-  exporting = $state(false);
-
-  async export(format: ExportFormat) {
-    if (!this.result || this.exporting) return;
-    const sql = this.result.sql;
-    this.exporting = true;
-    try {
-      const path = await Dialogs.SaveFile({
-        Title: "Xuất kết quả",
-        Filename: `${this.title}.${format}`.replace(/[\\/:*?"<>|]/g, "-"),
-        Filters: [{ DisplayName: format.toUpperCase(), Pattern: `*.${format}` }],
-      });
-      if (!path) return;
-      this.message = { text: "Đang xuất…", tone: "info" };
-      this.#export = QueryService.Export(this.connId, sql, format, path);
-      const n = await this.#export;
-      this.message = { text: `✓ Đã xuất ${n.toLocaleString("vi")} dòng`, tone: "ok" };
-    } catch (err) {
-      this.message = this.#export ? { text: errorMessage(err), tone: "error" } : quiet;
-    } finally {
-      this.exporting = false;
-      this.#export = null;
-    }
-  }
-
-  async cancelExport() {
-    await this.#export?.cancel();
   }
 }
 

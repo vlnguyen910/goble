@@ -2,7 +2,6 @@ export * as ConnectionService from "../../bindings/github.com/vlnguyen910/goble/
 export * as DatabaseService from "../../bindings/github.com/vlnguyen910/goble/internal/app/databaseservice";
 export * as QueryService from "../../bindings/github.com/vlnguyen910/goble/internal/app/queryservice";
 export type { SavedConn, SavedQuery } from "../../bindings/github.com/vlnguyen910/goble/internal/storage/models";
-export { ExportFormat } from "../../bindings/github.com/vlnguyen910/goble/internal/app/models";
 export type { ConnForm, StatementResult, TablePage } from "../../bindings/github.com/vlnguyen910/goble/internal/app/models";
 export type { Browse, Change, Column, Filter, ForeignKey, SchemaColumns, Sort, Table } from "../../bindings/github.com/vlnguyen910/goble/internal/db/models";
 export { ChangeKind, Op } from "../../bindings/github.com/vlnguyen910/goble/internal/db/models";

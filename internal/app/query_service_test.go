@@ -2,11 +2,7 @@ package app_test
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -123,53 +119,6 @@ func TestDisconnectStopsRunningQuery(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("query still running after Disconnect")
-	}
-}
-
-func TestExport(t *testing.T) {
-	e := newEnv(t)
-	id := e.seed(t)
-	ctx := context.Background()
-	path := filepath.Join(e.dir, "out")
-	sql := `SELECT id, name || ', "x"' AS name, avatar, 1.5 AS name FROM users WHERE id <= 2 ORDER BY id;`
-
-	read := func(format app.ExportFormat) string {
-		t.Helper()
-		n, err := e.queries.Export(ctx, id, sql, format, path)
-		if err != nil || n != 2 {
-			t.Fatalf("Export = %d, %v", n, err)
-		}
-		b, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(b)
-	}
-	if got, want := read(app.ExportCSV), "id,name,avatar,name\n1,\"an, \"\"x\"\"\",0102,1.5\n2,\"binh, \"\"x\"\"\",,1.5\n"; got != want {
-		t.Errorf("csv =\n%s\nwant\n%s", got, want)
-	}
-	got := read(app.ExportJSON)
-	if !json.Valid([]byte(got)) || !strings.Contains(got, `{"id":1,"name":"an, \"x\"","avatar":"0102","name_2":1.5}`) {
-		t.Errorf("json = %s", got)
-	}
-
-	for name, bad := range map[string]string{
-		"write":    "DELETE FROM users RETURNING id",
-		"two":      "SELECT 1; SELECT 2",
-		"mid-read": "SELECT abs(-9223372036854775807 - (id > 1)) FROM users",
-	} {
-		if _, err := e.queries.Export(ctx, id, bad, app.ExportCSV, path); err == nil {
-			t.Errorf("%s: expected an error", name)
-		}
-	}
-	if b, _ := os.ReadFile(path); string(b) != got {
-		t.Error("a failed export should leave the previous file alone")
-	}
-	if left, _ := filepath.Glob(path + "-*"); len(left) != 0 {
-		t.Errorf("temporary files left behind: %v", left)
-	}
-	if got := e.countUsers(t, id); got != "5" {
-		t.Errorf("export deleted rows: %s left", got)
 	}
 }
 

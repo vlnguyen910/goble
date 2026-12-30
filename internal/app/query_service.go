@@ -22,8 +22,6 @@ var (
 	ErrEmptyScript   = errors.New("no SQL statement to run")
 	ErrUnsavedConn   = errors.New("save the connection before saving queries")
 	ErrNameRequired  = errors.New("name is required")
-	ErrOneStatement  = errors.New("export needs exactly one statement")
-	ErrNoColumns     = errors.New("statement returns no columns")
 	ErrNoTransaction = errors.New("no open transaction")
 )
 

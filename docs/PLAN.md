@@ -18,7 +18,7 @@ MVP 1.0 dự kiến hoàn thành trong khoảng 3 đến 5 tháng, qua 7 phase (
 | 2 | Schema và data grid | Sidebar schema, grid phân trang, lọc, sắp xếp | Xong phần chính |
 | 3 | Điều hướng FK | Panel có breadcrumb, đi nhiều cấp | Xong phần chính |
 | 4 | Chỉnh sửa dữ liệu | Sửa ô trực tiếp, lưu trong transaction hoặc hủy | Xong |
-| 5 | SQL editor và xuất dữ liệu | Autocomplete, query đã lưu, xuất CSV/JSON | Xong |
+| 5 | SQL editor | Autocomplete, query đã lưu | Xong |
 | 6 | Ổn định và phát hành | Bản 1.0 đã ký số cho 3 OS | Chưa |
 | 7 | Mở rộng | SSH tunnel, SQL Server, MongoDB, Redis, ERD, schema diff | Sau 1.0 |
 
@@ -114,21 +114,20 @@ Quyết định:
 
 Xong khi: lưu thay đổi chạy trong một transaction và báo đúng số thay đổi đã lưu; lưu lỗi không để lại dữ liệu nửa vời.
 
-### Phase 5: SQL editor và xuất dữ liệu
+### Phase 5: SQL editor
 Mục tiêu: làm được việc hằng ngày mà không cần mở tool khác.
 - CodeMirror 6, autocomplete theo schema (bảng, cột, alias)
 - Chạy câu đang chọn hoặc toàn bộ, mỗi câu có kết quả riêng; dừng được query đang chạy
 - Query đã lưu theo từng kết nối (`queries.json`), phím tắt
 - Auto commit hoặc thủ công (Commit/Rollback)
-- Xuất CSV/JSON dạng stream
 
 Quyết định:
 - Bỏ tính năng lịch sử query
 - Mỗi tab query giữ một connection riêng (`db.Session`), nên transaction, `SET` và temp table còn hiệu lực giữa các lần chạy. Đóng tab là rollback và đóng connection
-- Mỗi câu chỉ hiện tối đa 500 dòng đầu; cần đủ thì xuất file
-- Xuất file chạy lại câu lệnh trên một session read-only riêng, nên không ghi được dữ liệu và không thấy thay đổi chưa commit
+- Bỏ tính năng xuất CSV/JSON
+- Mỗi câu chỉ hiện tối đa 500 dòng đầu
 
-Xong khi: xuất 1 triệu dòng mà app không bị treo.
+Xong khi: query chạy lâu dừng được mà không mất connection; transaction thủ công commit/rollback đúng trên cả 3 DB.
 
 ### Phase 6: Ổn định và phát hành
 Mục tiêu: bản 1.0 đủ tin cậy để dùng hằng ngày.
