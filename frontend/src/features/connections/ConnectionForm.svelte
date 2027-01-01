@@ -1,28 +1,46 @@
 <script lang="ts">
   import { Dialogs } from "@wailsio/runtime";
-  import { untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { ConnectionService, errorMessage, type ConnForm } from "$lib/api";
-  import * as AlertDialog from "$lib/components/ui/alert-dialog";
   import { Button } from "$lib/components/ui/button";
   import { Checkbox } from "$lib/components/ui/checkbox";
   import { Input } from "$lib/components/ui/input";
   import { Label } from "$lib/components/ui/label";
   import { connections } from "$lib/state/connections.svelte";
   import SelectField from "./SelectField.svelte";
-  import { colors, defaultPorts, displayName, drivers, emptyForm, envs, ssl } from "./form";
+  import { colors, defaultPorts, displayName, drivers, emptyForm, envs, formSnapshot, ssl } from "./form";
 
   let { initial }: { initial: ConnForm } = $props();
 
+  const baseline = untrack(() => formSnapshot(initial));
   let form = $state(untrack(() => initial));
   let url = $state("");
   let urlError = $state("");
   let status = $state(untrack(() => ({ text: connections.notice, ok: !connections.notice })));
   let busy = $state(false);
   let parseCount = 0;
+  let passwordInput: HTMLInputElement | null = $state(null);
 
   const hadPassword = $derived(!!connections.selected?.has_password);
   const sslConfig = $derived(ssl[form.driver]);
   const field = "h-[54px] bg-card dark:bg-card px-4 font-mono text-base md:text-base";
+
+  $effect(() => {
+    connections.dirty = formSnapshot($state.snapshot(form)) !== baseline;
+  });
+
+  onMount(async () => {
+    if (!connections.focusPassword) return;
+    connections.focusPassword = false;
+    await tick();
+    passwordInput?.focus();
+  });
+
+  function onKey(e: KeyboardEvent) {
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "s") return;
+    e.preventDefault();
+    if (!busy && form.driver) save();
+  }
 
   async function parseUrl() {
     const count = ++parseCount;
@@ -71,7 +89,6 @@
   const test = () => run(() => ConnectionService.Test(named()), "✓ Kết nối thành công");
   const connect = () => run(() => connections.connect(named()));
   const save = () => run(() => connections.save(named()), "✓ Đã lưu");
-  const remove = () => run(() => connections.remove(form.id));
 
   const chooseFile = () =>
     run(async () => {
@@ -79,6 +96,8 @@
       if (path) form.database = path;
     });
 </script>
+
+<svelte:window onkeydown={onKey} />
 
 <form
   class="flex flex-col gap-7"
@@ -189,6 +208,7 @@
             placeholder={hadPassword ? "Đã lưu, để trống để giữ nguyên" : ""}
             autocomplete="off"
             bind:value={form.password}
+            bind:ref={passwordInput}
           />
         </div>
         <div class="flex flex-col gap-1.5">
@@ -217,27 +237,6 @@
 
     <div class="flex items-center gap-2 border-t pt-4">
       <Button variant="outline" class="h-[52px] px-6 text-base" disabled={busy || !form.driver} onclick={test}>Kiểm tra kết nối</Button>
-      {#if form.id}
-        <AlertDialog.Root>
-          <AlertDialog.Trigger>
-            {#snippet child({ props })}
-              <Button {...props} variant="destructive" class="h-[52px] px-6 text-base" disabled={busy}>Xoá</Button>
-            {/snippet}
-          </AlertDialog.Trigger>
-          <AlertDialog.Content>
-            <AlertDialog.Header>
-              <AlertDialog.Title>Xoá kết nối này?</AlertDialog.Title>
-              <AlertDialog.Description>
-                Cấu hình, mật khẩu và các query đã lưu của “{connections.selected?.name}” sẽ bị xoá. Dữ liệu trong database không bị ảnh hưởng.
-              </AlertDialog.Description>
-            </AlertDialog.Header>
-            <AlertDialog.Footer>
-              <AlertDialog.Cancel>Huỷ</AlertDialog.Cancel>
-              <AlertDialog.Action variant="destructive" onclick={remove}>Xoá</AlertDialog.Action>
-            </AlertDialog.Footer>
-          </AlertDialog.Content>
-        </AlertDialog.Root>
-      {/if}
       <span class="flex-1"></span>
       <Button type="submit" class="h-[52px] px-6 text-base font-semibold" disabled={busy || !form.driver}>Kết nối</Button>
       <Button variant="outline" class="h-[52px] px-6 text-base" disabled={busy || !form.driver} onclick={save}>Lưu</Button>
