@@ -106,8 +106,7 @@ Chia làm hai phần:
 - 4b: thêm dòng, nhân bản dòng (xong)
 
 Quyết định:
-- Câu `UPDATE`/`DELETE` lọc theo PK và kiểm tra mỗi câu ảnh hưởng đúng 1 dòng; nếu không thì rollback cả transaction
-- Không có bước xem trước SQL. Nút "Xem SQL" mở SQL của các thay đổi đang chờ trong màn Query, với giá trị đã điền sẵn cho dễ đọc
+- Câu `UPDATE`/`DELETE` lọc theo PK và kiểm tra mỗi câu ảnh hưởng đúng 1 dòng; nếu không thì rollback cả transaction Không có bước xem trước SQL. Nút "Xem SQL" mở SQL của các thay đổi đang chờ trong màn Query, với giá trị đã điền sẵn cho dễ đọc
 - Kết nối gắn tag `production` mặc định chỉ đọc, có nút cho phép sửa theo từng phiên. Go core chặn ghi, không chỉ UI: `ApplyChanges` từ chối, `RunScript` chạy ở session read-only của DB
 - Nhân bản dòng dùng `INSERT … SELECT` để DB tự copy (giữ đúng binary, array, timestamp). PK một cột để DB tự sinh, PK nhiều cột được điền sẵn để sửa; bỏ qua generated column
 - Đóng tab hoặc đổi kết nối khi còn thay đổi chưa lưu thì hỏi trước

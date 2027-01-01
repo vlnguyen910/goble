@@ -60,7 +60,7 @@ All database access, connection string parsing and FK lookups live in Go. A refe
 | --- | --- |
 | Desktop shell | [Wails v3](https://github.com/wailsapp/wails) |
 | Backend | Go |
-| Frontend | Svelte 5 + TypeScript |
+| Frontend | Svelte 5 + TypeScript + Bun|
 | Data grid | Hand-written `<table>`, paged on the server |
 | SQL editor | CodeMirror 6 |
 | PostgreSQL driver | `jackc/pgx` v5 |

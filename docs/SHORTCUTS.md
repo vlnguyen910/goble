@@ -4,17 +4,14 @@ Convention: `Ctrl` on Windows/Linux, `⌘` on macOS.
 
 ## Connection screen
 
-| Key / action | Action |
+| Key | Action |
 | --- | --- |
-| Click | Select the connection and show the form to view, edit and save |
-| Double-click | Connect to the connection |
 | `Ctrl+N` | New connection |
 | `Ctrl+S` | Save the connection being edited |
 | `Ctrl+F` | Focus the connection search field |
 | `Enter` | Connect to the selected connection |
 | `F2` | Focus the form to edit the selected connection |
 | `Delete` | Delete the selected connection (with confirmation) |
-| Right-click | Open the context menu: Connect, Edit, Duplicate, Delete |
 | `Menu` or `Shift+F10` | Open the context menu for the focused connection |
 
 ## Workspace
@@ -37,4 +34,3 @@ Convention: `Ctrl` on Windows/Linux, `⌘` on macOS.
 | `Esc` | Cancel cell editing |
 | `Tab` / `Shift+Tab` | Save the cell and edit the next / previous cell |
 | Middle-click a tab | Close the tab (table or query) |
-| Right-click a tab | Open the context menu: Close tab |
