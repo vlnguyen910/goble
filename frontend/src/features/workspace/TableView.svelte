@@ -28,6 +28,8 @@
 
   type Pos = { row: number; col: number };
   let cursor = $state<Pos | null>(null);
+  let highlightRow = $state<number | null>(null);
+  let highlightCol = $state<number | null>(null);
   let editing = $state<(Pos & { value: string; initial: string }) | null>(null);
   let grid: HTMLTableElement | undefined = $state();
 
@@ -117,6 +119,16 @@
     }
   }
 
+  function onWindowKey(e: KeyboardEvent) {
+    if (e.key !== "Escape" || e.defaultPrevented || editing) return;
+    const target = e.target instanceof HTMLElement ? e.target : null;
+    if (target?.closest('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
+    if (highlightRow === null && highlightCol === null) return;
+    e.preventDefault();
+    highlightRow = null;
+    highlightCol = null;
+  }
+
   function onGridKey(e: KeyboardEvent) {
     if (!cursor || editing || !(e.target as HTMLElement).dataset.cell) return;
     const { row, col } = cursor;
@@ -144,6 +156,8 @@
   const cursorSaved = $derived(cursorRow && !cursorRow.added && rowKey(columns, cursorRow.cells) ? cursorRow.cells : null);
 </script>
 
+<svelte:window onkeydown={onWindowKey} />
+
 <FilterBar {tab} />
 
 <div class="relative min-h-0 flex-1 overflow-auto">
@@ -159,19 +173,26 @@
       <thead class="sticky top-0 z-10">
         <tr>
           <th scope="col" class="bg-card border-input border-border w-12 border-r border-b px-2.5 py-[7px]"></th>
-          {#each columns as column (column.name)}
+          {#each columns as column, c (column.name)}
             {const fk = $derived(fkColumns.has(column.name))}
             {const sorted = $derived(tab.sort?.column === column.name ? tab.sort : null)}
+            {const activeCol = $derived(highlightCol === c)}
             <th
               scope="col"
               aria-sort={sorted ? (sorted.desc ? "descending" : "ascending") : undefined}
-              class="bg-card border-b-input border-r-border border-r border-b p-0 text-left align-top font-normal"
+              class="bg-card border-r-border border-r border-b p-0 text-left align-top font-normal {activeCol
+                ? 'cell-col border-b-primary'
+                : 'border-b-input'}"
             >
               <button
                 type="button"
                 title="Sắp xếp theo {column.name}"
                 class="hover:bg-hover focus-visible:outline-ring flex w-full min-w-24 items-start gap-2 px-2.5 py-[7px] text-left focus-visible:-outline-offset-2 focus-visible:outline-2"
-                onclick={() => tab.toggleSort(column.name)}
+                onclick={() => {
+                  highlightCol = c;
+                  highlightRow = null;
+                  tab.toggleSort(column.name);
+                }}
               >
                 <span class="flex min-w-0 flex-1 flex-col">
                   <span class="truncate font-semibold {column.is_pk ? 'text-key' : fk ? 'text-fk' : 'text-foreground'}">
@@ -196,6 +217,7 @@
           {const row = $derived(gridRow.cells)}
           {const added = $derived(gridRow.added)}
           {const deleted = $derived(!added && (tab.pendingFor(row)?.deleted ?? false))}
+          {const activeRow = $derived(highlightRow === i)}
           <tr class="group">
             <td
               class="border-border h-[38px] border-r border-b px-2.5 text-right
@@ -203,7 +225,13 @@
                 ? 'bg-destructive/10 text-destructive line-through'
                 : added
                   ? 'bg-added px-1'
-                  : 'text-faint group-hover:bg-hover'}"
+                  : 'text-faint group-hover:bg-hover'}
+                {activeRow ? 'cell-row' : ''}"
+              onclick={(e) => {
+                if ((e.target as HTMLElement).closest("button")) return;
+                highlightRow = i;
+                highlightCol = null;
+              }}
             >
               {#if added}
                 <button
@@ -226,6 +254,7 @@
               {const fi = $derived(added || empty || view.changed ? -1 : fkIndex(column.name))}
               {const values = $derived(fi >= 0 ? rowValues(columns, row) : {})}
               {const isEditing = $derived(editing?.row === i && editing?.col === c)}
+              {const activeCol = $derived(highlightCol === c)}
               <td
                 data-cell="{i}:{c}"
                 tabindex={cursor?.row === i && cursor?.col === c ? 0 : -1}
@@ -235,9 +264,17 @@
                   ? 'bg-destructive/10 text-destructive line-through'
                   : view.changed
                     ? `bg-pending text-warning outline-warning outline-1 -outline-offset-1 ${empty ? 'italic' : isNumeric(column.type) ? 'text-right' : ''}`
-                    : `${added ? 'bg-added' : 'group-hover:bg-hover'} ${empty || isBinary(cell) ? 'text-faint italic' : fkColumns.has(column.name) ? 'text-fk' : isNumeric(column.type) ? 'text-warning text-right' : 'text-foreground'}`}"
+                    : `${added ? 'bg-added' : 'group-hover:bg-hover'} ${empty || isBinary(cell) ? 'text-faint italic' : fkColumns.has(column.name) ? 'text-fk' : isNumeric(column.type) ? 'text-warning text-right' : 'text-foreground'}`}
+                  {activeRow && activeCol ? 'cell-row cell-col' : activeRow ? 'cell-row' : activeCol ? 'cell-col' : ''}"
                 title={view.hint || empty ? undefined : formatCell(cell)}
-                onclick={() => (cursor = { row: i, col: c })}
+                onclick={(e) => {
+                  if (editing?.row === i && editing?.col === c) return;
+                  if ((e.target as HTMLElement).closest("input, textarea")) return;
+                  cursor = { row: i, col: c };
+                  highlightRow = null;
+                  highlightCol = null;
+                  focusCell(cursor);
+                }}
                 ondblclick={() => startEdit(i, c)}
               >
                 {#if isEditing && editing}
@@ -298,3 +335,25 @@
 </div>
 
 <TableFooter {tab} {readOnly} selected={cursorSaved} onrowadded={focusNewRow} />
+
+<style>
+  .cell-row {
+    box-shadow:
+      inset 0 1px 0 0 var(--mauve),
+      inset 0 -1px 0 0 var(--mauve);
+  }
+
+  .cell-col {
+    box-shadow:
+      inset 1px 0 0 0 var(--mauve),
+      inset -1px 0 0 0 var(--mauve);
+  }
+
+  .cell-row.cell-col {
+    box-shadow:
+      inset 0 1px 0 0 var(--mauve),
+      inset 0 -1px 0 0 var(--mauve),
+      inset 1px 0 0 0 var(--mauve),
+      inset -1px 0 0 0 var(--mauve);
+  }
+</style>

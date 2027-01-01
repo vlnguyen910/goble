@@ -56,6 +56,14 @@ export function formFrom(saved: SavedConn): ConnForm {
   return { ...emptyForm(), ...fields, params: { ...saved.params } };
 }
 
+export function formSnapshot(form: ConnForm): string {
+  const source = form.params ?? {};
+  const params = Object.keys(source)
+    .sort()
+    .map((key) => [key, source[key]]);
+  return JSON.stringify({ ...form, params });
+}
+
 export function displayName(form: ConnForm): string {
   const base = form.database.split(/[\\/]/).pop();
   return form.name.trim() || base || form.host;
